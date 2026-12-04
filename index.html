@@ -835,11 +835,6 @@ window.applyTheme = function (name) {
       </select>
       <p>Le changement s'applique tout de suite.</p>
     </div>
-    <div class="group relay-group">
-      <label class="field-label" for="set-worker">Adresse du relais</label>
-      <input class="input" id="set-worker" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://zbc-relais.….workers.dev">
-      <p>Laissez vide pour utiliser le relais prévu par l'appli (affiché en grisé). À remplir seulement pour en utiliser un autre.</p>
-    </div>
     <div class="group" id="apple-ai-group" hidden>
       <span class="field-label">IA de l'iPhone</span>
       <p id="apple-ai-status" role="status"></p>
@@ -880,7 +875,7 @@ window.applyTheme = function (name) {
       <p id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
     </div>
     <details class="group advanced" id="settings-advanced">
-      <summary>Réglages avancés <small class="muted-inline">sites, recettes de chefs, geste, relais</small></summary>
+      <summary>Réglages avancés <small class="muted-inline">sites, recettes de chefs, geste</small></summary>
     <div class="group">
       <span class="field-label">Sites de recherche <small id="sites-count" class="muted-inline"></small></span>
       <div id="sites-manager"></div>
@@ -902,7 +897,7 @@ window.applyTheme = function (name) {
     </div>
     <div class="group relay-group">
       <label class="field-label" for="set-code">Code d'accès</label>
-      <input class="input" id="set-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Le code ACCESS_CODE du relais">
+      <input class="input" id="set-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code fourni avec l'appli">
       <p>Laissez vide si le relais n'exige pas de code, ou si le code est déjà prévu par l'appli.</p>
     </div>
     </details>
@@ -914,14 +909,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.35.0"></script>
-<script src="extracteur.js?v=2.35.0"></script>
+<script src="config.js?v=2.36.0"></script>
+<script src="extracteur.js?v=2.36.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.35.0";
+const APP_VERSION = "2.36.0";
 
 /* ════════════ Utilitaires ════════════ */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2295,7 +2290,6 @@ async function runExtraction(raw) {
     state.loading = false;
     state.lastError = err.message || "Échec de l'extraction.";
     renderHome();
-    if (err.code === "NO_RELAY") openSettings();
   }
 }
 
@@ -2362,8 +2356,7 @@ async function runPhotoExtraction(files, forceMode) {
     } catch (err) {
       Object.assign(state, { loading: false, loadingPhoto: false, lastError: err.message || "La lecture de la photo par l'IA a échoué." });
       renderHome();
-      if (err.code === "NO_RELAY") openSettings();
-    }
+      }
     return;
   }
   try {
@@ -2644,7 +2637,6 @@ async function runSearch(raw, opts = {}) {
     S.loading = false;
     S.error = err.message || "La recherche a échoué.";
     renderHome();
-    if (err.code === "NO_RELAY") openSettings();
     return;
   }
   if (id !== S.id) return;
@@ -4402,10 +4394,8 @@ async function runChefIndex(force, only = null) {
 
 /* ════════════ Réglages ════════════ */
 function openSettings() {
-  let worker = "", code = "";
-  try { worker = localStorage.getItem(ZBC.WORKER_URL_KEY) || ""; code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
-  $("#set-worker").value = worker;
-  $("#set-worker").placeholder = ZBC.getWorkerUrl() || "https://zbc-relais.….workers.dev";
+  let code = "";
+  try { code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
   $("#set-code").value = code;
   document.querySelectorAll("#settings .relay-group").forEach((g) => { g.hidden = !!(ZBC.APP && ZBC.APP.key); }); // app App Store : relais intégré
   $("#ai-group").hidden = !ZBC.APP; // clé IA personnelle : seulement dans l'app App Store (la version web a l'IA du relais)
@@ -4442,10 +4432,7 @@ $("#set-theme").addEventListener("change", (e) => {
 });
 $("#settings").addEventListener("close", () => {
   if ($("#settings").returnValue !== "save") return;
-  const worker = $("#set-worker").value.trim();
-  if (worker && !safeHttpUrl(worker)) { toast("Adresse du relais invalide."); return; }
   try {
-    worker ? localStorage.setItem(ZBC.WORKER_URL_KEY, worker) : localStorage.removeItem(ZBC.WORKER_URL_KEY);
     const code = $("#set-code").value;
     code ? localStorage.setItem(ZBC.ACCESS_CODE_KEY, code) : localStorage.removeItem(ZBC.ACCESS_CODE_KEY);
     if (ZBC.APP) {

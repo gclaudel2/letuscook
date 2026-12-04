@@ -76,15 +76,16 @@
     try { return await appleAIRecipe(text, title, source); }
     catch (err) { if (err.code === "TOO_LONG") return appleAIRecipe(text, title, source, 3500); throw err; }
   }
-  const WORKER_URL_KEY = "zbc.workerUrl"; // adresse du relais saisie dans les réglages (prioritaire)
+  const WORKER_URL_KEY = "zbc.workerUrl"; // ancien réglage (adresse du relais saisie à la main) : n'est plus utilisé
+  try { localStorage.removeItem(WORKER_URL_KEY); } catch { /* */ }
 
   function readSetting(key) {
     try { return localStorage.getItem(key) || ""; } catch { return ""; }
   }
 
-  /** Adresse du relais : réglages de l'appli, sinon CONFIG ; "" si pas encore configurée. */
+  /** Adresse du relais : fixée par config.js, ni visible ni modifiable dans l'appli ; "" si pas encore configurée. */
   function getWorkerUrl() {
-    const url = (readSetting(WORKER_URL_KEY) || CONFIG.WORKER_URL).trim().replace(/\/+$/, "");
+    const url = CONFIG.WORKER_URL.trim().replace(/\/+$/, "");
     return /VOTRE-COMPTE/.test(url) ? "" : url;
   }
 
@@ -1139,7 +1140,7 @@
   const AI_PATHS = new Set(["/ia", "/photo", "/voix", "/cle"]);
   async function callWorker(path, body, opts = {}) {
     const workerUrl = getWorkerUrl();
-    if (!workerUrl) throw new ExtractError("NO_RELAY", "Indiquez d'abord l'adresse du relais dans les Réglages.");
+    if (!workerUrl) throw new ExtractError("NO_RELAY", "Le service Let Us Cook n'est pas disponible pour le moment.");
     const accessCode = readSetting(ACCESS_CODE_KEY) || CONFIG.ACCESS_CODE;
     let res;
     try {
