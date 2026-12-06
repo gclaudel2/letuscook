@@ -949,14 +949,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.38.0"></script>
-<script src="extracteur.js?v=2.38.0"></script>
+<script src="config.js?v=2.39.0"></script>
+<script src="extracteur.js?v=2.39.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.38.0";
+const APP_VERSION = "2.39.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -2248,7 +2248,7 @@ function renderExtractPanel() {
   const photo = h("div", { class: "photo-hero" },
     h("div", { class: "ph-icon", "aria-hidden": "true" }, icon("camera")),
     h("h2", {}, "Une recette sur un bout de papier ?"),
-    h("p", {}, "La fiche de grand-mère, un vieux cahier, une page de livre : prenez-la en photo. Let Us Cook la remet au propre et vous guide pas à pas."),
+    h("p", {}, "La fiche de ma grand-mère, un vieux cahier, une page de livre : prenez-la en photo. Let Us Cook la remet au propre et vous guide pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
       state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Prendre en photo"]),
     photoInput,
@@ -2486,7 +2486,7 @@ function renderSearchPanel() {
   } else if (!S.results.length && !S.loading) {
     parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
       h("span", { class: "faim-emoji" }, "📜"),
-      h("span", {}, h("strong", {}, "La recette de grand-mère"), h("small", {}, "Sur un bout de papier\u00a0? Prenez-la en photo, l'IA la remet au propre.")),
+      h("span", {}, h("strong", {}, "La recette de ma grand-mère"), h("small", {}, "Sur un bout de papier\u00a0? Prenez-la en photo, l'IA la remet au propre.")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
       h("span", { class: "faim-emoji" }, "🍽️"),
@@ -4452,12 +4452,21 @@ async function runChefIndex(force, only = null) {
 function renderAnalysisChoice() {
   const box = $("#set-analysis");
   if (!box) return;
-  const modes = ZBC.analysisModes(), cur = ZBC.analysisMode();
-  box.replaceChildren(...modes.map((m) => h("button", {
+  const modes = ZBC.analysisModes();
+  const choices = ZBC.APP && !modes.includes("gemini") ? [...modes, "gemini"] : modes; // app : Gemini proposé, activé avec la clé
+  const pref = ZBC.analysisPref();
+  const cur = choices.includes(pref) ? pref : ZBC.analysisMode();
+  const needKey = (m) => m === "gemini" && !modes.includes("gemini");
+  box.replaceChildren(...choices.map((m) => h("button", {
     type: "button", class: "an-opt", role: "radio", "aria-checked": String(m === cur),
     onclick: () => { ZBC.setAnalysisMode(m); renderAnalysisChoice(); if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); },
-  }, h("span", { class: "an-dot", "aria-hidden": "true" }), h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]), h("span", {}, ANALYSIS_DESC[m])))),
-  ...(ZBC.APP && !modes.includes("gemini") ? [h("p", {}, "Pour utiliser Gemini, enregistrez d'abord votre clé ci-dessous.")] : []));
+  }, h("span", { class: "an-dot", "aria-hidden": "true" }),
+    h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]),
+      h("span", {}, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé, gratuite : renseignez-la ci-dessous." : ANALYSIS_DESC[m])))));
+  // Clé Gemini et IA offerte : affichées seulement quand Gemini est choisi
+  const gem = !!ZBC.APP && cur === "gemini";
+  $("#ai-group").hidden = !gem;
+  $("#gift-group").hidden = !gem;
 }
 
 function openSettings(section) {
@@ -4465,7 +4474,6 @@ function openSettings(section) {
   try { code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
   $("#set-code").value = code;
   document.querySelectorAll("#settings .relay-group").forEach((g) => { g.hidden = !!(ZBC.APP && ZBC.APP.key); }); // app App Store : relais intégré
-  $("#ai-group").hidden = !ZBC.APP; // clé IA personnelle : seulement dans l'app App Store (la version web a l'IA du relais)
   try {
     $("#set-ai-key").value = localStorage.getItem(ZBC.USER_AI_KEY) || "";
     $("#set-ai-consent").checked = localStorage.getItem(ZBC.USER_AI_CONSENT) === "oui";
@@ -4474,7 +4482,6 @@ function openSettings(section) {
   drawAppleAI();
   renderAnalysisChoice();
   ZBC.refreshAppleAI(); setTimeout(() => { drawAppleAI(); renderAnalysisChoice(); }, 400); // l'état peut changer (Apple Intelligence activée, modèle téléchargé)
-  $("#gift-group").hidden = !ZBC.APP;
   $("#set-owner-code").value = store.get("zbc.ownerCode", "");
   $("#gift-list").replaceChildren();
   $("#settings-version").textContent = `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`;

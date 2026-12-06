@@ -50,6 +50,8 @@
     return modes.includes("apple") ? "apple" : modes.includes("gemini") ? "gemini" : "none";
   }
   function setAnalysisMode(m) { try { localStorage.setItem(ANALYSIS_KEY, m); } catch { /* */ } }
+  /** Choix enregistré dans les réglages, même s'il n'est pas encore utilisable (Gemini sans clé). */
+  function analysisPref() { try { return localStorage.getItem(ANALYSIS_KEY) || ""; } catch { return ""; } }
   const appleWaiting = new Map();
   window.LUC_appleAIDone = (id, res) => { const w = appleWaiting.get(id); if (w) { appleWaiting.delete(id); w(res); } };
   /** Texte → recette brute (format des IA du relais) par le modèle de l'iPhone. 4 000 tokens au plus : on envoie la partie utile. */
@@ -1992,7 +1994,7 @@
   window.ZBC = {
     CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
     AI_PASS, aiPass,
-    analysisModes, analysisMode, setAnalysisMode, appleRecipeFrom, aiToRecipe,
+    analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe,
     get APPLE_AI() { return appleAvailable(); },
     get APPLE_AI_STATUS() { return appleStatus; },
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },
