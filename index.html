@@ -315,10 +315,19 @@
   .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
   .btn.danger { color: var(--danger); }
   .hint { color: var(--muted); font-size: 15px; margin: 14px 2px 0; }
-  .photo-block { margin-top: 22px; }
-  .photo-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
-  .photo-block .or::before, .photo-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-  .photo-btn { width: 100%; }
+  .photo-hero { margin-top: 6px; padding: 22px 18px 16px; text-align: center; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .photo-hero h2 { margin: 10px 0 6px; font: var(--head-w) 24px/1.2 var(--head); }
+  .photo-hero > p { margin: 0 auto; max-width: 34em; color: var(--muted); font-size: 16px; line-height: 1.45; }
+  .photo-hero .hint { margin-top: 10px; }
+  .ph-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .ph-icon svg { width: 32px; height: 32px; }
+  .photo-btn { width: 100%; margin-top: 16px; }
+  .mode-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+  .mode-line strong { color: var(--ink); }
+  .mode-line .link-btn { color: var(--accent); font-weight: 650; text-decoration: underline; }
+  .web-block { margin-top: 26px; }
+  .web-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
+  .web-block .or::before, .web-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .share-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .share-opt { width: 100%; justify-content: flex-start; gap: 12px; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
@@ -540,6 +549,7 @@
   .faim-card small { color: var(--muted); font-size: 14.5px; line-height: 1.35; }
   .faim-card > svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
   .faim-emoji { font-size: 30px; line-height: 1; flex: none; }
+  .papier-card { margin-top: 10px; }
   .faim-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; padding: 12px 14px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
   .faim-banner > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
   .faim-banner small { color: var(--muted); font-size: 14px; }
@@ -651,9 +661,23 @@
   body.has-tabbar { padding-bottom: calc(74px + var(--safe-bottom)); }
   body.has-tabbar .timers { bottom: calc(80px + var(--safe-bottom)); }
   body.has-tabbar .toast { bottom: calc(86px + var(--safe-bottom) + var(--timers-h, 0px)); }
-  details.advanced > summary { cursor: pointer; font-weight: 750; font-size: 17px; padding: 6px 0; }
-  details.advanced[open] > summary { margin-bottom: 10px; }
-  details.advanced > .group { margin-top: 18px; }
+  .set-sec { margin-top: 26px; padding-top: 4px; }
+  .set-sec:first-of-type { margin-top: 14px; }
+  .set-title { margin: 0 0 2px; padding-bottom: 8px; border-bottom: 2px solid var(--accent); font: var(--head-w) 23px/1.2 var(--head); color: var(--accent); }
+  details.fold > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; min-height: 44px; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::after { content: "›"; margin-left: auto; font-size: 24px; color: var(--muted); transition: transform .2s; }
+  details.fold[open] > summary::after { transform: rotate(90deg); }
+  .set-sec > .group:first-of-type { margin-top: 14px; }
+  .analysis-choice { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .an-opt { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 14px; text-align: left; border: 2px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); }
+  .an-opt[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+  .an-dot { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
+  .an-opt[aria-checked="true"] .an-dot { border-color: var(--accent); }
+  .an-opt[aria-checked="true"] .an-dot::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .an-txt strong { display: block; font-size: 16px; }
+  .an-txt span { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.35; }
+  .an-opt[disabled] { opacity: 0.55; }
   .result {
     display: flex; gap: 12px; width: 100%; padding: 10px; text-align: left;
     border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
@@ -824,8 +848,10 @@ window.applyTheme = function (name) {
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog" id="settings-form">
     <h2 id="settings-title" tabindex="-1" autofocus>Réglages</h2>
+    <section class="set-sec" aria-labelledby="sec-look">
+    <h3 class="set-title" id="sec-look">Apparence</h3>
     <div class="group">
-      <label class="field-label" for="set-theme">Apparence</label>
+      <label class="field-label" for="set-theme">Thème</label>
       <select class="input" id="set-theme">
         <option value="bistrot">Ardoise de bistrot</option>
         <option value="braise">Braise</option>
@@ -835,12 +861,20 @@ window.applyTheme = function (name) {
       </select>
       <p>Le changement s'applique tout de suite.</p>
     </div>
+    </section>
+
+    <section class="set-sec" id="sec-ia" aria-labelledby="sec-ia-title">
+    <h3 class="set-title" id="sec-ia-title">Intelligence artificielle</h3>
+    <div class="group" id="analysis-group">
+      <span class="field-label">Lecture des photos et des pages</span>
+      <div class="analysis-choice" id="set-analysis" role="radiogroup" aria-label="Lecture des photos et des pages"></div>
+    </div>
     <div class="group" id="apple-ai-group" hidden>
       <span class="field-label">IA de l'iPhone</span>
       <p id="apple-ai-status" role="status"></p>
     </div>
     <div class="group" id="ai-group" hidden>
-      <label class="field-label" for="set-ai-key">IA personnelle <small class="muted-inline">facultatif</small></label>
+      <label class="field-label" for="set-ai-key">Gemini, avec votre clé <small class="muted-inline">facultatif</small></label>
       <p>Avec votre propre clé Gemini (gratuite chez Google), Let Us Cook lit aussi les pages de recettes difficiles et les recettes manuscrites en photo, et lit les étapes avec une voix naturelle.</p>
       <input class="input" id="set-ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Votre clé Gemini (AIza… ou AQ.…)">
       <label class="ai-consent"><input type="checkbox" id="set-ai-consent">
@@ -865,27 +899,24 @@ window.applyTheme = function (name) {
         <ul class="members" id="gift-list"></ul>
       </details>
     </div>
-    <div class="group">
-      <span class="field-label">Mon carnet</span>
-      <div class="url-row">
-        <button type="button" class="btn" id="btn-export" style="flex:1">Exporter</button>
-        <button type="button" class="btn" id="btn-import" style="flex:1">Importer</button>
-        <input type="file" id="import-file" accept="application/json,.json" hidden>
-      </div>
-      <p id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
-    </div>
-    <details class="group advanced" id="settings-advanced">
-      <summary>Réglages avancés <small class="muted-inline">sites, recettes de chefs, geste</small></summary>
-    <div class="group">
-      <span class="field-label">Sites de recherche <small id="sites-count" class="muted-inline"></small></span>
+    </section>
+
+    <section class="set-sec" aria-labelledby="sec-sites">
+    <h3 class="set-title" id="sec-sites">Sites de recherche</h3>
+    <details class="group fold">
+      <summary class="field-label">Sites interrogés <small id="sites-count" class="muted-inline"></small></summary>
       <div id="sites-manager"></div>
       <p>Les sites désactivés ne sont pas interrogés. Ces choix sont enregistrés sur cet appareil.</p>
-    </div>
-    <div class="group">
-      <span class="field-label">Recettes de chefs (index)</span>
+    </details>
+    <details class="group fold" id="fold-chefs">
+      <summary class="field-label">Recettes de chefs</summary>
       <div id="chef-index"></div>
       <p>Ces sites n'ont pas de moteur de recherche : l'appli parcourt leurs recettes une fois par semaine et les garde sur cet appareil, pour les retrouver instantanément.</p>
-    </div>
+    </details>
+    </section>
+
+    <section class="set-sec" aria-labelledby="sec-app">
+    <h3 class="set-title" id="sec-app">Paramètres de l'application</h3>
     <div class="group">
       <label class="field-label" for="set-gesture">Sensibilité du geste de la main</label>
       <select class="input" id="set-gesture">
@@ -895,12 +926,21 @@ window.applyTheme = function (name) {
       </select>
       <p>Si l'étape avance toute seule quand vous bougez dans la cuisine, choisissez « Faible ».</p>
     </div>
+    <div class="group">
+      <span class="field-label">Mon carnet</span>
+      <div class="url-row">
+        <button type="button" class="btn" id="btn-export" style="flex:1">Exporter</button>
+        <button type="button" class="btn" id="btn-import" style="flex:1">Importer</button>
+        <input type="file" id="import-file" accept="application/json,.json" hidden>
+      </div>
+      <p id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
+    </div>
     <div class="group relay-group">
       <label class="field-label" for="set-code">Code d'accès</label>
       <input class="input" id="set-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code fourni avec l'appli">
       <p>Laissez vide si le relais n'exige pas de code, ou si le code est déjà prévu par l'appli.</p>
     </div>
-    </details>
+    </section>
     <p class="version" id="settings-version"></p>
     <div class="actions">
       <button class="btn ghost" value="cancel" formnovalidate>Annuler</button>
@@ -909,18 +949,25 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.37.0"></script>
-<script src="extracteur.js?v=2.37.0"></script>
+<script src="config.js?v=2.38.0"></script>
+<script src="extracteur.js?v=2.38.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.37.0";
+const APP_VERSION = "2.38.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
+/* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Analyser */
+const ANALYSIS_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
+const ANALYSIS_DESC = {
+  none: "Lecture directe sur le téléphone : idéal pour les textes imprimés et les sites bien construits.",
+  apple: `L'IA intégrée ${ANDROID ? "au téléphone (Gemini Nano)" : "à l'iPhone (Apple Intelligence)"} remet la recette au propre, même une vieille fiche manuscrite : gratuite, hors ligne, rien ne quitte votre téléphone.`,
+  gemini: "Gemini (Google) lit les pages difficiles et les écritures les plus délicates. La photo ou la page est envoyée à Google via le relais.",
+};
 
 /* ════════════ Utilitaires ════════════ */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2169,7 +2216,7 @@ function renderExtractPanel() {
 
   const canPaste = !!navigator.clipboard?.readText;
   const form = h("form", { onsubmit: onExtract, novalidate: true },
-    h("label", { class: "field-label", for: "url" }, "Adresse de la recette"),
+    h("label", { class: "field-label", for: "url" }, "Adresse de la page"),
     h("div", { class: "url-row" },
       input,
       canPaste && h("button", {
@@ -2191,38 +2238,29 @@ function renderExtractPanel() {
   });
   const modes = ZBC.analysisModes();
   const mode = ZBC.analysisMode();
-  const MODE_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
-  const modeBar = modes.length > 1 && h("div", { class: "analysis" },
-    h("span", { class: "field-label" }, "Analyse"),
-    h("div", { class: "segs", role: "group", "aria-label": "Analyse de la recette" }, modes.map((m) => h("button", {
-      type: "button", class: "seg", "aria-pressed": String(mode === m), disabled: state.loading,
-      onclick: () => { ZBC.setAnalysisMode(m); renderHome(); },
-    }, MODE_LABEL[m]))),
-    h("p", { class: "hint" }, {
-      none: "Lecture directe de la page ou de la photo, sans IA : idéal pour les sites bien construits et les textes imprimés.",
-      apple: `L'IA intégrée ${ANDROID ? "au téléphone (Gemini Nano)" : "à l'iPhone"} complète la lecture : gratuite, et rien ne quitte votre téléphone.`,
-      gemini: "Gemini (Google) lit les pages difficiles et même les recettes écrites à la main. La page ou la photo est envoyée à Google via le relais.",
-    }[mode]));
   const appleHint = ZBC.APP && !modes.includes("apple") && (ANDROID ? {
-    notReady: "L'IA du téléphone (Gemini Nano) se télécharge : l'analyse par l'IA du téléphone sera bientôt proposée ici.",
+    notReady: "L'IA du téléphone (Gemini Nano) se télécharge : elle sera bientôt proposée dans les réglages.",
   } : {
-    notEnabled: "Pour l'analyse par l'IA de l'iPhone, activez Apple Intelligence dans Réglages › Apple Intelligence et Siri.",
-    notReady: "Apple Intelligence se télécharge sur votre iPhone : l'analyse par l'IA de l'iPhone sera bientôt proposée ici.",
-    oldApp: "Installez la dernière version de l'app depuis TestFlight pour l'analyse par l'IA de l'iPhone.",
+    notEnabled: "Pour l'IA de l'iPhone, activez Apple Intelligence dans Réglages › Apple Intelligence et Siri.",
+    notReady: "Apple Intelligence se télécharge sur votre iPhone : elle sera bientôt proposée dans les réglages.",
+    oldApp: "Installez la dernière version de l'app depuis TestFlight pour profiter de l'IA de l'iPhone.",
   })[ZBC.APPLE_AI_STATUS];
-  const photo = h("div", { class: "photo-block" },
-    h("div", { class: "or" }, h("span", {}, "ou")),
-    h("button", { class: "btn photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
-      icon("camera"), state.loadingPhoto ? "Lecture de la photo…" : "Photo d'une recette"),
+  const photo = h("div", { class: "photo-hero" },
+    h("div", { class: "ph-icon", "aria-hidden": "true" }, icon("camera")),
+    h("h2", {}, "Une recette sur un bout de papier ?"),
+    h("p", {}, "La fiche de grand-mère, un vieux cahier, une page de livre : prenez-la en photo. Let Us Cook la remet au propre et vous guide pas à pas."),
+    h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
+      state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Prendre en photo"]),
     photoInput,
-    h("p", { class: "hint" }, "Livre, magazine, fiche ou cahier. Plusieurs photos si la recette tient sur 2 pages."));
+    h("p", { class: "hint" }, "Plusieurs photos si la recette tient sur 2 pages."),
+    h("div", { class: "mode-line" },
+      h("span", {}, "Lecture : ", h("strong", {}, ANALYSIS_LABEL[mode])),
+      h("button", { class: "link-btn", type: "button", onclick: () => openSettings("ia") }, "Changer")),
+    appleHint && h("p", { class: "hint" }, appleHint));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
   return h("section", { "aria-label": "Extraire une recette" },
-    modeBar,
-    appleHint && h("p", { class: "hint" }, appleHint),
-    form,
     photo,
     state.lastError && h("div", { class: "notice error", role: "alert" }, state.lastError),
     retryMode && h("button", {
@@ -2231,6 +2269,7 @@ function renderExtractPanel() {
     }, icon(state.lastPhotos ? "camera" : "refresh"), `Réessayer avec ${retryMode === "gemini" ? "Gemini" : `l'${LOCAL_AI}`}`),
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
+    h("div", { class: "web-block" }, h("div", { class: "or" }, h("span", {}, "ou depuis un site de recettes")), form),
     h("p", { class: "hint" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
@@ -2445,11 +2484,14 @@ function renderSearchPanel() {
         h("button", { type: "button", class: "btn small", onclick: () => runFaim(S.mood) }, "🎲 Autre idée"),
         h("button", { type: "button", class: "btn small", onclick: openFaim }, "Modifier"))));
   } else if (!S.results.length && !S.loading) {
-    parts.push(h("button", { type: "button", class: "faim-card", onclick: openFaim },
+    parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
+      h("span", { class: "faim-emoji" }, "📜"),
+      h("span", {}, h("strong", {}, "La recette de grand-mère"), h("small", {}, "Sur un bout de papier\u00a0? Prenez-la en photo, l'IA la remet au propre.")),
+      icon("next")));
+    parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
       h("span", { class: "faim-emoji" }, "🍽️"),
       h("span", {}, h("strong", {}, "Donne-moi faim"), h("small", {}, "Pas d'idée\u00a0? On choisit ensemble : envie, ingrédient, temps…")),
-      icon("next")));
-  }
+      icon("next")));  }
   if (S.error) parts.push(h("div", { class: "notice error", role: "alert" }, S.error));
 
   if (S.loading && !S.results.length) parts.push(renderSearchStatus());
@@ -2930,7 +2972,7 @@ function renderChefsPanel() {
     return h("section", { "aria-label": "Recettes de chefs" },
       h("div", { class: "empty" }, h("strong", {}, "Aucune recette de chef indexée"),
         "Ouvrez les Réglages › Recettes de chefs et touchez « Mettre à jour maintenant » (ou ⟳ sur un site)."),
-      h("button", { type: "button", class: "btn browse-chefs", onclick: openSettings }, icon("gear"), "Ouvrir les Réglages"));
+      h("button", { type: "button", class: "btn browse-chefs", onclick: () => openSettings("chefs") }, icon("gear"), "Ouvrir les Réglages"));
   }
   const sources = [...new Map(all.map((x) => [x.sourceId, x.site])).entries()].sort((a, b) => a[1].localeCompare(b[1], "fr"));
   const filter = h("input", {
@@ -4406,7 +4448,19 @@ async function runChefIndex(force, only = null) {
 }
 
 /* ════════════ Réglages ════════════ */
-function openSettings() {
+/** Réglages › Intelligence artificielle : choix de la lecture des recettes (pris en compte tout de suite). */
+function renderAnalysisChoice() {
+  const box = $("#set-analysis");
+  if (!box) return;
+  const modes = ZBC.analysisModes(), cur = ZBC.analysisMode();
+  box.replaceChildren(...modes.map((m) => h("button", {
+    type: "button", class: "an-opt", role: "radio", "aria-checked": String(m === cur),
+    onclick: () => { ZBC.setAnalysisMode(m); renderAnalysisChoice(); if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); },
+  }, h("span", { class: "an-dot", "aria-hidden": "true" }), h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]), h("span", {}, ANALYSIS_DESC[m])))),
+  ...(ZBC.APP && !modes.includes("gemini") ? [h("p", {}, "Pour utiliser Gemini, enregistrez d'abord votre clé ci-dessous.")] : []));
+}
+
+function openSettings(section) {
   let code = "";
   try { code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
   $("#set-code").value = code;
@@ -4418,7 +4472,8 @@ function openSettings() {
   } catch { /* */ }
   drawAiStatus();
   drawAppleAI();
-  ZBC.refreshAppleAI(); setTimeout(drawAppleAI, 400); // l'état peut changer (Apple Intelligence activée, modèle téléchargé)
+  renderAnalysisChoice();
+  ZBC.refreshAppleAI(); setTimeout(() => { drawAppleAI(); renderAnalysisChoice(); }, 400); // l'état peut changer (Apple Intelligence activée, modèle téléchargé)
   $("#gift-group").hidden = !ZBC.APP;
   $("#set-owner-code").value = store.get("zbc.ownerCode", "");
   $("#gift-list").replaceChildren();
@@ -4435,6 +4490,8 @@ function openSettings() {
   title.focus({ preventScroll: true });
   if (document.activeElement && document.activeElement !== title && document.activeElement.matches("select, input, textarea")) document.activeElement.blur();
   dlg.scrollTop = 0;
+  if (section === "ia") requestAnimationFrame(() => $("#sec-ia").scrollIntoView({ block: "start" }));
+  if (section === "chefs") { $("#fold-chefs").open = true; requestAnimationFrame(() => $("#fold-chefs").scrollIntoView({ block: "start" })); }
 }
 
 $("#set-gesture").addEventListener("change", (e) => store.set("zbc.gestureLevel", e.target.value)); // pris en compte tout de suite
@@ -4465,19 +4522,19 @@ $("#settings").addEventListener("close", () => {
 /* ── IA de l'iPhone (Apple Intelligence) ── */
 function drawAppleAI() {
   const group = $("#apple-ai-group");
-  group.hidden = !ZBC.APP;
-  if (!ZBC.APP) return;
   const st = ZBC.APPLE_AI_STATUS;
+  group.hidden = !ZBC.APP || ZBC.analysisModes().includes("apple"); // déjà proposée ci-dessus : rien à expliquer
+  if (group.hidden) return;
   $("#apple-ai-group .field-label").textContent = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
   if (ANDROID) {
     $("#apple-ai-status").textContent = {
-      available: "Disponible (Gemini Nano) : choisissez « IA du téléphone » dans l'onglet Analyser. Gratuit, hors ligne, rien ne quitte votre téléphone.",
+      available: "Prête (Gemini Nano) : gratuite, hors ligne, rien ne quitte votre téléphone.",
       notReady: "L'IA du téléphone (Gemini Nano) se télécharge : elle sera utilisée dès qu'elle sera prête.",
     }[st] || "Ce téléphone ne propose pas d'IA intégrée (Gemini Nano : Pixel 9 ou 10 et quelques modèles haut de gamme récents). Vous pouvez utiliser Gemini ci-dessous.";
     return;
   }
   $("#apple-ai-status").textContent = {
-    available: "Disponible : choisissez « IA de l'iPhone » dans l'onglet Analyser. Gratuit, hors ligne, rien ne quitte votre téléphone.",
+    available: "Prête (Apple Intelligence) : gratuite, hors ligne, rien ne quitte votre téléphone.",
     notEnabled: "Activez Apple Intelligence dans Réglages › Apple Intelligence et Siri pour que Let Us Cook l'utilise (gratuit, rien ne quitte votre téléphone).",
     notReady: "Apple Intelligence se télécharge sur votre iPhone : elle sera utilisée dès qu'elle sera prête.",
     oldApp: "Pour utiliser l'IA intégrée à votre iPhone (gratuite, rien ne quitte le téléphone), installez la dernière version de l'app Let Us Cook depuis TestFlight.",
