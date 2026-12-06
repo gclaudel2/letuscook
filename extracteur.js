@@ -74,6 +74,27 @@
       window.webkit.messageHandlers.letuscook.postMessage({ type: "apple-ai", id, text: t, title: String(title || "").slice(0, 200), source });
     });
   }
+  /**
+   * Accord mets-vins et accompagnements par l'IA du téléphone (apps qui le savent : LUC_APP.aiPairing).
+   * → { wines: [{ type, names, why }], noAlcohol, hasSide, sides: [] } ; lève une erreur sinon (la page se rabat sur les règles).
+   */
+  const localPairingReady = () => appleAvailable() && !!(APP && APP.aiPairing);
+  function localPairing(recipe, timeout = 45000) {
+    if (!localPairingReady()) return Promise.reject(new ExtractError("UNAVAILABLE", "IA du téléphone indisponible."));
+    const ings = (recipe.ingredients || []).map((i) => (typeof i === "string" ? i : i.raw || i.name || "")).filter(Boolean).slice(0, 30);
+    const steps = (recipe.steps || []).map((x) => String((x && x.text) || x || "")).join(" ").slice(0, 1500);
+    const id = Math.random().toString(36).slice(2);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { appleWaiting.delete(id); reject(new ExtractError("LLM_TIMEOUT", `L'${LOCAL_AI} met trop de temps.`)); }, timeout);
+      appleWaiting.set(id, (res) => {
+        clearTimeout(timer);
+        const p = res && res.ok && res.pairing;
+        if (p && Array.isArray(p.wines) && p.wines.length) resolve(p);
+        else reject(new ExtractError((res && res.code) || "LLM_FAILED", (res && res.message) || "Pas de conseil."));
+      });
+      window.webkit.messageHandlers.letuscook.postMessage({ type: "ai-pairing", id, title: String(recipe.title || "").slice(0, 200), ingredients: ings, steps });
+    });
+  }
   /** Avec l'IA de l'iPhone ; texte trop long → nouvel essai plus court. */
   async function appleRecipeFrom(text, title, source) {
     try { return await appleAIRecipe(text, title, source); }
@@ -2033,7 +2054,8 @@
   window.ZBC = {
     CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
     AI_PASS, aiPass,
-    analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps,
+    analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
+    get LOCAL_PAIRING() { return localPairingReady(); },
     get APPLE_AI() { return appleAvailable(); },
     get APPLE_AI_STATUS() { return appleStatus; },
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },

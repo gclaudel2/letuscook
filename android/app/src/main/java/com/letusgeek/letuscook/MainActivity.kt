@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
             .put("platform", "android")
             .put("appleAI", LocalAI.lastKnownStatus(this))
             .put("aiMaxChars", LocalAI.MAX_CHARS)
+            .put("aiPairing", true)
         return """
             window.webkit = { messageHandlers: { letuscook: { postMessage: function (m) { LetUsCookAndroid.post(JSON.stringify(m)); } } } };
             window.LUC_APP = Object.freeze($app);
@@ -360,6 +361,17 @@ class MainActivity : ComponentActivity() {
                 val source = o.optString("source", "page")
                 lifecycleScope.launch {
                     val result = LocalAI.recipe(text, title, source)
+                    web.evaluateJavascript("window.LUC_appleAIDone && window.LUC_appleAIDone(\"$id\", $result); void 0", null)
+                }
+            }
+            "ai-pairing" -> {   // accord mets-vins par l'IA du téléphone ; réponse avec le même id
+                val id = o.optString("id").filter { it.isLetterOrDigit() }
+                val ings = o.optJSONArray("ingredients")
+                val list = (0 until (ings?.length() ?: 0)).map { ings!!.optString(it) }.filter { it.isNotBlank() }
+                val title = o.optString("title")
+                val steps = o.optString("steps")
+                lifecycleScope.launch {
+                    val result = LocalAI.pairing(title, list, steps)
                     web.evaluateJavascript("window.LUC_appleAIDone && window.LUC_appleAIDone(\"$id\", $result); void 0", null)
                 }
             }
