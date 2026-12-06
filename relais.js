@@ -11,6 +11,7 @@
  *   POST /apercus { urls: [...] }     → { ok, images: {url: photo} } (photos des recettes, pour les vignettes)
  *   POST /photo { images: [base64] }  → { ok, recipe, provider }    (recette lue sur des photos par l'IA)
  *   POST /carnet/creer|rejoindre|sync|lien|renommer|retirer|quitter|supprimer  (carnets partagés, base D1)
+ *   POST /photos { data: "data:image/jpeg;base64,…" } → { url }   GET /p/<empreinte>.jpg  (photos des recettes partagées)
  *
  * Variables (Settings → Variables and Secrets) :
  *   ALLOWED_ORIGINS    ex. "https://votre-compte.github.io"  (plusieurs : séparées par des virgules)
@@ -1081,6 +1082,44 @@ async function handleAiPass(action, body, env) {
   throw new RelayError("NOT_FOUND", "Action inconnue.", 404);
 }
 
+// ── Photos des recettes (carnets partagés et liens de partage) ──
+/*
+ * Les photos prises ou collées dans l'app sont trop lourdes pour voyager dans la recette elle-même :
+ * elles sont gardées ici, une fois, sous leur empreinte SHA-256 (même photo = même adresse), et la recette
+ * partagée ne contient plus que leur adresse https://<relais>/p/<empreinte>.jpg, lisible partout.
+ */
+const PHOTO_MAX_B64 = 2_600_000; // ≈ 1,9 Mo de JPEG
+let photoSchema = null;
+function photoDb(env) {
+  if (!env.CARNETS) throw new RelayError("NO_DB", "Photos partagées pas encore activées (base D1 « CARNETS »).", 501);
+  photoSchema ??= env.CARNETS.prepare("CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL)").run()
+    .catch((err) => { photoSchema = null; throw err; });
+  return photoSchema.then(() => env.CARNETS);
+}
+async function handlePhotoStore(body, env, request) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(body?.data || ""));
+  if (!m) throw new RelayError("INVALID_IMAGE", "Photo illisible.", 400);
+  if (m[2].length > PHOTO_MAX_B64) throw new RelayError("INVALID_IMAGE", "Photo trop lourde.", 413);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[2]));
+  const id = [...new Uint8Array(digest)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const db = await photoDb(env);
+  await db.prepare("INSERT OR IGNORE INTO photos (id, mime, data, created_at) VALUES (?, ?, ?, ?)").bind(id, m[1], m[2], Date.now()).run();
+  const ext = m[1] === "image/png" ? "png" : m[1] === "image/webp" ? "webp" : "jpg";
+  return { ok: true, id, url: `${new URL(request.url).origin}/p/${id}.${ext}` };
+}
+async function servePhoto(pathname, env) {
+  const m = /^\/p\/([0-9a-f]{32})(?:\.(?:jpg|png|webp))?$/.exec(pathname);
+  if (!m) return new Response("Photo introuvable.", { status: 404 });
+  const db = await photoDb(env);
+  const row = await db.prepare("SELECT mime, data FROM photos WHERE id = ?").bind(m[1]).first();
+  if (!row) return new Response("Photo introuvable.", { status: 404, headers: { "access-control-allow-origin": "*" } });
+  const bin = Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0));
+  return new Response(bin, { headers: {
+    "content-type": row.mime, "cache-control": "public, max-age=31536000, immutable", "access-control-allow-origin": "*",
+    "x-content-type-options": "nosniff",
+  } });
+}
+
 // ── Liens d'invitation : ouvrent l'app iPhone (lien universel), sinon la version web ──
 // Apple lit ce fichier pour savoir que les liens /rejoindre/… de ce relais appartiennent à l'app Let Us Cook.
 const IOS_APP_IDS = ["M2838V3J42.com.letusgeek.letuscook"];
@@ -1140,6 +1179,7 @@ export default {
         if (pathname === "/.well-known/apple-app-site-association" || pathname === "/apple-app-site-association") return appleAssociation();
         if (pathname === "/.well-known/assetlinks.json") return androidAssociation(env);
         if (pathname.startsWith("/rejoindre/")) return invitePage(request);
+        if (pathname.startsWith("/p/")) return await servePhoto(pathname, env);
       }
       if (request.method !== "POST") throw new RelayError("NOT_FOUND", "Relais Let Us Cook : utilisez POST /page, /ia, /voix, /liens, /apercus ou /photo.", 404);
       const origin = request.headers.get("origin") || "";
@@ -1164,6 +1204,7 @@ export default {
       if (pathname.startsWith("/acces/")) return json(await handleAiPass(pathname.slice(7), body, env), 200, cors);
       if (pathname === "/cle") return json(await handleKeyCheck(env), 200, cors);
       if (pathname.startsWith("/carnet/")) return json(await handleCarnet(pathname.slice(8), body, env, ctx), 200, cors);
+      if (pathname === "/photos") return json(await handlePhotoStore(body, env, request), 200, cors);
       if (pathname === "/page") return json(await handlePage(body, env), 200, cors);
       if (pathname === "/ia") return streamedJson(() => handleAi(body, env), cors, ctx);
       if (pathname === "/voix") return json(await handleVoice(body, env), 200, cors);

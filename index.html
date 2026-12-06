@@ -991,14 +991,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.48.1"></script>
-<script src="extracteur.js?v=2.48.1"></script>
+<script src="config.js?v=2.49.0"></script>
+<script src="extracteur.js?v=2.49.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.48.1";
+const APP_VERSION = "2.49.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1172,6 +1172,7 @@ async function saveRecipe(recipe, bookId = LOCAL_BOOK) {
   await DB.put(saved);
   state.recipes.unshift(saved);
   Sync.mark(bookId, saved.id, "put");
+  if (isRelayPhoto(saved.image) || saved.photos?.some(isRelayPhoto)) cachePhotos(saved); // recette partagée : photos gardées hors connexion
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {}); // évite l'effacement automatique
   return saved;
 }
@@ -1255,11 +1256,13 @@ const Sync = {
       const pending = this.dirty[id] || {};
       const sent = Object.entries(pending).slice(0, 25);
       const changes = [];
-      for (const [rid, d] of sent) {
+      let photoPending = false;
+      for (const [rid, d] of [...sent]) {
         if (d.op === "del") { changes.push({ id: rid, deleted: true, updatedAt: d.at }); continue; }
         const r = state.recipes.find((x) => x.id === rid && bookOf(x) === id);
         if (!r) { changes.push({ id: rid, deleted: true, updatedAt: d.at }); continue; }
-        changes.push({ id: rid, updatedAt: recipeTime(r), data: serializeForBook(r) });
+        try { changes.push({ id: rid, updatedAt: recipeTime(r), data: await serializeForBook(r) }); }
+        catch { sent.splice(sent.findIndex(([x]) => x === rid), 1); photoPending = true; } // photo pas encore envoyée : la recette attend
       }
       let res;
       try {
@@ -1283,6 +1286,10 @@ const Sync = {
         if (local && bookOf(local) === id && recipeTime(local) >= c.updatedAt) continue;
         let r; try { r = JSON.parse(c.data); } catch { continue; }
         Object.assign(r, { id: c.id, book: id, updatedAt: c.updatedAt, updatedBy: c.by || "" });
+        // les photos déjà sur ce téléphone restent celles du téléphone (pas de téléchargement inutile)
+        if (local && isRelayPhoto(r.image) && isDataImg(local.image)) r.image = local.image;
+        if (local && Array.isArray(r.photos) && Array.isArray(local.photos) && r.photos.length === local.photos.length) r.photos = r.photos.map((u, k) => (isRelayPhoto(u) && isDataImg(local.photos[k]) ? local.photos[k] : u));
+        if (isRelayPhoto(r.image) || r.photos?.some(isRelayPhoto)) setTimeout(() => cachePhotos(r), 0);
         if (!local && firstSync) delete r.unseen;
         else if (!local && c.by && c.by !== myName()) { r.unseen = true; arrived.push({ by: c.by, title: r.title }); } // nouvelle, ajoutée par un autre membre
         else if (local?.unseen) r.unseen = true;
@@ -1292,7 +1299,7 @@ const Sync = {
         changed = true;
       }
       Books.update(id, { rev: res.rev, name: res.name || book.name, members: res.members || [], owner: !!res.owner, me: res.me, lastSync: Date.now(), error: "" });
-      if (!res.more && !Object.keys(this.dirty[id] || {}).length) break;
+      if (!res.more && (photoPending || !Object.keys(this.dirty[id] || {}).length)) break;
     }
     if (arrived.length) {
       const name = Books.get(id)?.name || "Carnet partagé";
@@ -1326,15 +1333,57 @@ const Sync = {
     refreshAfterSync();
   },
 };
-function serializeForBook(r) {
+/* ════════════ Photos des recettes partagées ════════════ */
+/*
+ * Sur le téléphone, les photos restent dans la recette (hors connexion). Pour les carnets partagés et les liens
+ * de partage, chaque photo est déposée une fois sur le relais, et la copie envoyée ne contient que son adresse.
+ * À la réception, les photos sont recopiées sur l'appareil pour rester visibles sans réseau.
+ */
+const PHOTO_URLS_KEY = "zbc.photoUrls"; // empreinte de la photo → adresse sur le relais (pas de double envoi)
+const isDataImg = (u) => typeof u === "string" && u.startsWith("data:image/");
+async function photoKey(dataUrl) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(dataUrl));
+  return [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function uploadPhoto(dataUrl) {
+  const key = await photoKey(dataUrl);
+  const known = store.get(PHOTO_URLS_KEY, {});
+  if (known[key]) return known[key];
+  const res = await ZBC.callRelay("/photos", { data: dataUrl });
+  const keep = Object.entries(known).slice(-400); // on garde les 400 dernières
+  store.set(PHOTO_URLS_KEY, Object.fromEntries([...keep, [key, res.url]]));
+  return res.url;
+}
+/** Copie de la recette où les photos de l'appareil sont remplacées par leur adresse sur le relais. */
+async function withPhotoLinks(r) {
   const copy = { ...r };
+  if (isDataImg(copy.image)) copy.image = await uploadPhoto(copy.image);
+  if (Array.isArray(copy.photos)) copy.photos = await Promise.all(copy.photos.slice(0, 4).map((u) => (isDataImg(u) ? uploadPhoto(u) : u)));
+  return copy;
+}
+const isRelayPhoto = (u) => typeof u === "string" && /\/p\/[0-9a-f]{32}\.(jpg|png|webp)$/.test(u) && u.startsWith(ZBC.getWorkerUrl() || "§");
+async function urlToData(u) {
+  const blob = await fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))));
+  return new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(blob); });
+}
+/** Recopie sur l'appareil les photos d'une recette reçue (carnet partagé, lien de partage). */
+async function cachePhotos(r) {
+  let changed = false;
+  try {
+    if (isRelayPhoto(r.image)) { r.image = await urlToData(r.image); changed = true; }
+    if (Array.isArray(r.photos)) {
+      const out = [];
+      for (const u of r.photos) { if (isRelayPhoto(u)) { out.push(await urlToData(u)); changed = true; } else out.push(u); }
+      r.photos = out;
+    }
+  } catch { /* hors connexion : les adresses restent, on réessaiera plus tard */ }
+  if (changed && r.id && state.recipes.some((x) => x.id === r.id)) { await DB.put(r); if (location.hash === `#/r/${encodeURIComponent(r.id)}`) route(); }
+  return r;
+}
+
+async function serializeForBook(r) {
+  const copy = await withPhotoLinks(r); // lève une erreur si une photo ne part pas : la recette repartira plus tard
   delete copy.book;
-  if (typeof copy.image === "string" && copy.image.startsWith("data:") && copy.image.length > 600000) delete copy.image;
-  // photos d'origine : autant que la taille maximale d'une recette partagée le permet
-  if (Array.isArray(copy.photos)) {
-    while (copy.photos.length && JSON.stringify(copy).length > 850000) copy.photos = copy.photos.slice(0, -1);
-    if (!copy.photos.length) delete copy.photos;
-  }
   return JSON.stringify(copy);
 }
 function refreshAfterSync() {
@@ -2946,6 +2995,8 @@ function shareable(recipe) {
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null && o[k] !== "").map((k) => [k, o[k]]));
   const out = pick(recipe, ["title", "description", "sourceUrl", "siteName", "servings", "yieldText", "prepTimeMin", "cookTimeMin", "totalTimeMin", "chef", "difficulty", "rating", "calories", "extractedVia", "aiProvider"]);
   if (safeHttpUrl(recipe.image)) out.image = recipe.image;
+  const photos = (recipe.photos || []).filter((u) => safeHttpUrl(u)).slice(0, 4);
+  if (photos.length) out.photos = photos;
   out.ingredients = (recipe.ingredients || []).map((i) => pick(i, ["raw", "quantity", "quantityMax", "unit", "name", "note", "section"]));
   out.steps = (recipe.steps || []).map((st) => pick(st, ["text", "section"]));
   return out;
@@ -2985,14 +3036,21 @@ function shareText(recipe, link) {
     lines.push("", "PRÉPARATION");
     recipe.steps.forEach((st, n) => lines.push(`${n + 1}. ${st.text}`));
   }
+  const pics = (recipe.photos || []).filter((u) => safeHttpUrl(u));
+  if (pics.length) lines.push("", pics.length > 1 ? "📷 Photos de la recette :" : "📷 Photo de la recette :", ...pics);
   if (recipe.sourceUrl) lines.push("", `Recette d'origine : ${recipe.sourceUrl}`);
   return lines.join("\n");
 }
 
 async function openShare(recipe) {
-  let link;
-  try { link = `${APP_URL()}#/partage/${await encodeShare(recipe)}`; } catch { link = recipe.sourceUrl || APP_URL(); }
-  const text = shareText(recipe, link);
+  let link, withPhotos = recipe;
+  const hasLocal = isDataImg(recipe.image) || (recipe.photos || []).some(isDataImg);
+  if (hasLocal) { // photos du téléphone : déposées sur le relais pour voyager avec le lien
+    toast("Préparation du partage avec la photo…");
+    try { withPhotos = await withPhotoLinks(recipe); } catch { toast("Photo non jointe (pas de connexion) : la recette est partagée sans elle."); }
+  }
+  try { link = `${APP_URL()}#/partage/${await encodeShare(withPhotos)}`; } catch { link = recipe.sourceUrl || APP_URL(); }
+  const text = shareText(withPhotos, link);
   const subject = `Recette : ${recipe.title}`;
   const close = () => { dlg.close(); dlg.remove(); };
   const opt = (iconName, label, onclick, href) => href
