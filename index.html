@@ -989,14 +989,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.46.1"></script>
-<script src="extracteur.js?v=2.46.1"></script>
+<script src="config.js?v=2.46.2"></script>
+<script src="extracteur.js?v=2.46.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.46.1";
+const APP_VERSION = "2.46.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -4026,7 +4026,11 @@ function openPairing(recipe) {
       ...sides,
       via ? h("p", { class: "pair-via" }, via) : null);
   };
-  if (!ZBC.LOCAL_PAIRING) { draw(rules); return; }
+  if (!ZBC.LOCAL_PAIRING) {
+    // IA du téléphone présente, mais app trop ancienne pour les accords : on le dit, avec les conseils classiques
+    draw(rules, ZBC.APP && ZBC.APPLE_AI && !ZBC.APP.aiPairing ? `Pour des conseils par l'${LOCAL_AI}, installez la dernière version de l'app${ANDROID ? "" : " (TestFlight)"}.` : "");
+    return;
+  }
   const key = `${recipe.id || ""}|${recipe.title}|${(recipe.ingredients || []).length}`;
   if (pairingCache.has(key)) { draw(pairingCache.get(key), `Conseils de l'${LOCAL_AI}`); return; }
   body.replaceChildren(h("div", { class: "pair-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), `L'${LOCAL_AI} prépare ses conseils…`));
