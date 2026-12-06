@@ -331,6 +331,13 @@
   .share-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .share-opt { width: 100%; justify-content: flex-start; gap: 12px; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
+  .edit-recipe { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 6px; color: var(--accent); font-weight: 650; font-size: 15px; }
+  .edit-recipe svg { width: 16px; height: 16px; }
+  @media (max-width: 389px) { .bl-word { display: none; } }
+  .ed-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .ed-row .group { margin-top: 14px; }
+  .ed-row .field-label { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ed-area { height: auto; min-height: 140px; padding: 12px 14px; font: inherit; font-size: 16px; line-height: 1.5; resize: vertical; }
   .history-head { display: flex; align-items: baseline; justify-content: space-between; margin: 22px 2px 10px; }
   .history-head h3 { margin: 0; font: var(--head-w) 20px/1.2 var(--head); }
   .link-btn { border: 0; background: none; color: var(--muted); font-size: 14px; padding: 8px 4px; min-height: 36px; }
@@ -949,14 +956,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.39.0"></script>
-<script src="extracteur.js?v=2.39.0"></script>
+<script src="config.js?v=2.40.0"></script>
+<script src="extracteur.js?v=2.40.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.39.0";
+const APP_VERSION = "2.40.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1592,6 +1599,7 @@ const Native = (() => {
 const Wake = {
   supported: !!Native || "wakeLock" in navigator,
   wanted: false,
+  userOff: false, // coupé à la main dans la barre du mode cuisine : on ne le rallume pas tout seul pour cette recette
   sentinel: null,
   async enable(silent = false) {
     this.wanted = true;
@@ -1625,8 +1633,8 @@ function refreshWakeButton() {
   const on = Wake.wanted;
   btn.classList.toggle("on", on);
   btn.setAttribute("aria-pressed", String(on));
-  btn.querySelector(".label").textContent = on ? "Allumé" : "Écran";
-  btn.setAttribute("aria-label", on ? "Écran maintenu allumé (toucher pour désactiver)" : "Garder l'écran allumé");
+  btn.setAttribute("aria-label", on ? "Écran maintenu allumé (toucher pour le laisser se mettre en veille)" : "Garder l'écran allumé");
+  btn.title = on ? "Écran allumé" : "Veille de l'écran";
 }
 
 /* ════════════ Mains libres : voix, geste, lecture ════════════ */
@@ -3763,6 +3771,61 @@ function openPhotoViewer(srcs, start = 0) {
   dlg.showModal();
 }
 
+/* ════════════ Modifier une recette du carnet ════════════ */
+/* Fenêtre simple : titre, personnes, temps, ingrédients et étapes (une ligne chacun). La version d'avant la première
+ * modification est gardée (recipe.original) pour pouvoir y revenir. Synchronisée comme les notes dans un carnet partagé. */
+const editFields = (r) => ({ title: r.title, servings: r.servings ?? null, prepTimeMin: r.prepTimeMin ?? null, cookTimeMin: r.cookTimeMin ?? null,
+  totalTimeMin: r.totalTimeMin ?? null, ingredients: r.ingredients, steps: r.steps });
+function openRecipeEditor(recipe) {
+  const ingText = (recipe.ingredients || []).map((i) => (typeof i === "string" ? i : i.raw || i.name || "")).join("\n");
+  const stepText = (recipe.steps || []).map((s) => String(s.text || s).replace(/\s*\n\s*/g, " ")).join("\n");
+  const num = (v) => h("input", { class: "input", type: "number", inputmode: "numeric", min: "0", step: "1", value: v ?? "" });
+  const title = h("input", { class: "input", type: "text", value: recipe.title || "" });
+  const servings = num(recipe.servings), prep = num(recipe.prepTimeMin), cook = num(recipe.cookTimeMin);
+  const ings = h("textarea", { class: "input ed-area", rows: "8", spellcheck: "true" }); ings.value = ingText;
+  const steps = h("textarea", { class: "input ed-area", rows: "10", spellcheck: "true" }); steps.value = stepText;
+  const close = () => dlg.close();
+  const field = (label, el) => h("div", { class: "group" }, h("label", { class: "field-label" }, label), el);
+  const save = async () => {
+    const t = title.value.trim();
+    if (!t) { title.focus(); toast("Donnez un titre à la recette."); return; }
+    const n = (el) => { const v = parseInt(el.value, 10); return Number.isFinite(v) && v > 0 ? v : null; };
+    if (!recipe.original) recipe.original = JSON.parse(JSON.stringify(editFields(recipe)));
+    const oldSteps = new Map((recipe.steps || []).map((s) => [String(s.text || s).replace(/\s*\n\s*/g, " "), s]));
+    recipe.title = t;
+    recipe.servings = n(servings);
+    recipe.prepTimeMin = n(prep); recipe.cookTimeMin = n(cook);
+    recipe.totalTimeMin = recipe.prepTimeMin || recipe.cookTimeMin ? (recipe.prepTimeMin || 0) + (recipe.cookTimeMin || 0) : recipe.totalTimeMin;
+    recipe.ingredients = ings.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => ZBC.parseIngredient(l));
+    recipe.steps = steps.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => oldSteps.get(l) || { text: l });
+    recipe.editedAt = Date.now();
+    store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
+    await touchRecipe(recipe);
+    close(); toast("Recette modifiée"); route();
+  };
+  const restore = recipe.original && h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: async () => {
+    if (!confirm("Revenir à la recette d'origine ? Vos modifications de la recette seront perdues (vos notes restent).")) return;
+    Object.assign(recipe, recipe.original); delete recipe.original; delete recipe.editedAt;
+    store.del(`zbc.progress.${recipe.id}`);
+    await touchRecipe(recipe);
+    close(); toast("Recette d'origine rétablie"); route();
+  } }, icon("refresh"), "Revenir à la recette d'origine");
+  const dlg = h("dialog", { class: "share-dlg edit-dlg", "aria-labelledby": "ed-title" },
+    h("h2", { id: "ed-title", tabindex: "-1" }, "Modifier la recette"),
+    field("Titre", title),
+    h("div", { class: "ed-row" }, field("Personnes", servings), field("Prépa (min)", prep), field("Cuisson (min)", cook)),
+    field("Ingrédients, un par ligne", ings),
+    h("p", { class: "hint" }, "Ex. « 200 g de farine » : les quantités suivront le nombre de personnes."),
+    field("Étapes, une par ligne", steps),
+    h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: save }, "Enregistrer les modifications"),
+    restore,
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#ed-title", dlg)?.focus?.();
+}
+
 /* ════════════ Mes notes (recettes du carnet) ════════════ */
 const longDate = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -3924,6 +3987,7 @@ function renderRecipe(recipe, { saved }) {
   rememberView(recipe, saved);
   if (saved && recipe.unseen) { delete recipe.unseen; DB.put(recipe).catch(() => {}); } // vue : plus « Nouveau »
   const progressKey = `zbc.progress.${saved ? recipe.id : "apercu"}`;
+  Wake.userOff = false;
   const progress = store.get(progressKey, {});
   const checked = new Set(progress.checked || []);
   let activeStep = Number.isInteger(progress.step) ? progress.step : -1;
@@ -3935,8 +3999,6 @@ function renderRecipe(recipe, { saved }) {
   const toolbar = [
     h("button", { class: "icon-btn", "aria-label": "Retour", onclick: () => go(saved ? "#/carnet" : state.returnTo || "#/") }, icon("back")),
     h("span", { class: "spacer" }),
-    Wake.supported && h("button", { class: "icon-btn", id: "btn-wake", "aria-label": "Garder l'écran allumé", "aria-pressed": "false", onclick: () => (Wake.wanted ? Wake.disable() : Wake.enable()) },
-      icon("sun"), h("span", { class: "label" }, "Écran")),
     h("button", { class: "icon-btn", "aria-label": "Nouveau minuteur", title: "Minuteur", onclick: () => askFreeTimer(recipe) }, icon("clock")),
     h("button", { class: "icon-btn", "aria-label": "Partager la recette", onclick: () => openShare(recipe) }, icon("share")),
     saved
@@ -4085,6 +4147,7 @@ function renderRecipe(recipe, { saved }) {
   });
   function setActive(i, scroll = true) {
     activeStep = i;
+    if (i >= 0 && Wake.supported && !Wake.wanted && !Wake.userOff) Wake.enable(true); // on cuisine : l'écran reste allumé
     stepButtons.forEach((b, j) => {
       b.classList.toggle("active", j === i);
       b.classList.toggle("done", i >= 0 && j < i);
@@ -4126,16 +4189,21 @@ function renderRecipe(recipe, { saved }) {
     else if (await HandsFree.startGesture() && !Wake.wanted && Wake.supported) Wake.enable(true);
   } }, icon("hand"));
   const readBtn = h("button", { class: "hf-btn", type: "button", "aria-label": "Lire les étapes à voix haute", onclick: () => HandsFree.toggleRead() }, icon("volume"));
+  const wakeBtn = Wake.supported ? h("button", { class: "hf-btn", id: "btn-wake", type: "button", "aria-label": "Garder l'écran allumé", "aria-pressed": "false", onclick: () => {
+    if (Wake.wanted) { Wake.userOff = true; Wake.disable(); toast("L'écran pourra se mettre en veille"); }
+    else { Wake.userOff = false; Wake.enable(); toast("L'écran restera allumé pendant la recette"); }
+  } }, icon("sun")) : null;
   const meter = h("span", { class: "motion-meter", "aria-hidden": "true" }, h("span", { id: "motion-meter" }));
   const cookBar = h("div", { class: "cook-bar", id: "cook-bar", role: "toolbar", "aria-label": "Navigation dans les étapes" },
     barPrev,
     h("div", { class: "bar-center", "aria-live": "polite" }, barLabel, barStatus, meter),
-    micBtn, handBtn, readBtn,
+    wakeBtn, micBtn, handBtn, readBtn,
     barNext);
   function refreshBar() {
     updateCookBarVisibility();
     const n = recipe.steps.length;
-    barLabel.textContent = activeStep >= 0 ? `Étape ${activeStep + 1} / ${n}` : `${n} étape${n > 1 ? "s" : ""}`;
+    if (activeStep >= 0) barLabel.replaceChildren(h("span", { class: "bl-word" }, "Étape "), `${activeStep + 1} / ${n}`);
+    else barLabel.textContent = `${n} étape${n > 1 ? "s" : ""}`;
     const modes = [HandsFree.voiceOn && "voix", HandsFree.gestureOn && "geste", HandsFree.readOn && "lecture"].filter(Boolean);
     barStatus.textContent = HandsFree.status || (modes.length ? `Mains libres : ${modes.join(", ")}` : activeStep < 0 ? "Touchez ▶ pour commencer" : "");
     barPrev.disabled = activeStep <= 0;
@@ -4183,7 +4251,6 @@ function renderRecipe(recipe, { saved }) {
   // Deux colonnes sur tablette en paysage (ingrédients fixes à gauche, étapes à droite), une seule sur téléphone
   // Un seul geste pour se lancer : étape 1 en évidence, écran gardé allumé
   const startCookBtn = h("button", { type: "button", class: "btn primary start-cook", onclick: () => {
-    if (Wake.supported && !Wake.wanted) Wake.enable(true);
     setActive(activeStep >= 0 ? activeStep : 0);
   } }, icon("next"), activeStep >= 0 ? `Reprendre à l'étape ${activeStep + 1}` : "Commencer à cuisiner");
   const ingCol = recipe.ingredients.length ? h("div", { class: "col-ing" },
@@ -4199,6 +4266,7 @@ function renderRecipe(recipe, { saved }) {
   const content = [
     ...header,
     notesCard(recipe, saved),
+    saved && h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
     h("div", { class: `recipe-cols${ingCol && stepsCol ? " two" : ""}` }, ingCol, stepsCol),
     footer,
   ].filter(Boolean);
