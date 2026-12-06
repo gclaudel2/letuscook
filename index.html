@@ -850,7 +850,7 @@ window.applyTheme = function (name) {
         <a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="flex:1">Obtenir une clé</a>
       </div>
       <p id="ai-status" role="status"></p>
-      <p>Il faut avoir 18 ans pour créer une clé. Avec une clé gratuite, Google peut utiliser ces contenus pour améliorer ses services. Votre clé reste sur cet iPhone ; videz le champ pour arrêter d'utiliser l'IA.</p>
+      <p>Il faut avoir 18 ans pour créer une clé. Avec une clé gratuite, Google peut utiliser ces contenus pour améliorer ses services. Votre clé reste sur ce téléphone ; videz le champ pour arrêter d'utiliser l'IA.</p>
     </div>
     <div class="group" id="gift-group" hidden>
       <details id="gift-details">
@@ -909,14 +909,18 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.36.0"></script>
-<script src="extracteur.js?v=2.36.0"></script>
+<script src="config.js?v=2.37.0"></script>
+<script src="extracteur.js?v=2.37.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.36.0";
+const APP_VERSION = "2.37.0";
+/* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
+const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
+const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
+const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 
 /* ════════════ Utilitaires ════════════ */
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1256,6 +1260,13 @@ window.LUC_openBook = (bookId) => {
   if (bookId && Books.get(bookId)) Books.setCurrent(bookId);
   go("#/carnet");
   Sync.all();
+};
+/** App Android : un lien de recette « partagé » depuis Chrome vers Let Us Cook → on l'analyse tout de suite. */
+window.LUC_openUrl = (url) => {
+  const u = String(url || "").match(/https?:\/\/\S+/);
+  if (!u) return;
+  go("#/lien");
+  setTimeout(() => runExtraction(u[0]), 50);
 };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") Sync.schedule(800); });
 setInterval(() => { if (document.visibilityState === "visible" && Books.list().some((b) => b.shared)) Sync.all(); }, 15_000);
@@ -2180,7 +2191,7 @@ function renderExtractPanel() {
   });
   const modes = ZBC.analysisModes();
   const mode = ZBC.analysisMode();
-  const MODE_LABEL = { none: "Sans IA", apple: "IA de l'iPhone", gemini: "Gemini" };
+  const MODE_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
   const modeBar = modes.length > 1 && h("div", { class: "analysis" },
     h("span", { class: "field-label" }, "Analyse"),
     h("div", { class: "segs", role: "group", "aria-label": "Analyse de la recette" }, modes.map((m) => h("button", {
@@ -2189,14 +2200,16 @@ function renderExtractPanel() {
     }, MODE_LABEL[m]))),
     h("p", { class: "hint" }, {
       none: "Lecture directe de la page ou de la photo, sans IA : idéal pour les sites bien construits et les textes imprimés.",
-      apple: "L'IA intégrée à l'iPhone complète la lecture : gratuite, et rien ne quitte votre téléphone.",
+      apple: `L'IA intégrée ${ANDROID ? "au téléphone (Gemini Nano)" : "à l'iPhone"} complète la lecture : gratuite, et rien ne quitte votre téléphone.`,
       gemini: "Gemini (Google) lit les pages difficiles et même les recettes écrites à la main. La page ou la photo est envoyée à Google via le relais.",
     }[mode]));
-  const appleHint = ZBC.APP && !modes.includes("apple") && {
+  const appleHint = ZBC.APP && !modes.includes("apple") && (ANDROID ? {
+    notReady: "L'IA du téléphone (Gemini Nano) se télécharge : l'analyse par l'IA du téléphone sera bientôt proposée ici.",
+  } : {
     notEnabled: "Pour l'analyse par l'IA de l'iPhone, activez Apple Intelligence dans Réglages › Apple Intelligence et Siri.",
     notReady: "Apple Intelligence se télécharge sur votre iPhone : l'analyse par l'IA de l'iPhone sera bientôt proposée ici.",
     oldApp: "Installez la dernière version de l'app depuis TestFlight pour l'analyse par l'IA de l'iPhone.",
-  }[ZBC.APPLE_AI_STATUS];
+  })[ZBC.APPLE_AI_STATUS];
   const photo = h("div", { class: "photo-block" },
     h("div", { class: "or" }, h("span", {}, "ou")),
     h("button", { class: "btn photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
@@ -2215,11 +2228,11 @@ function renderExtractPanel() {
     retryMode && h("button", {
       class: "btn retry-photo", type: "button",
       onclick: () => { ZBC.setAnalysisMode(retryMode); if (state.lastPhotos) runPhotoExtraction(state.lastPhotos); else runExtraction(state.lastUrl); },
-    }, icon(state.lastPhotos ? "camera" : "refresh"), `Réessayer avec ${MODE_LABEL[retryMode] === "Gemini" ? "Gemini" : "l'IA de l'iPhone"}`),
+    }, icon(state.lastPhotos ? "camera" : "refresh"), `Réessayer avec ${retryMode === "gemini" ? "Gemini" : `l'${LOCAL_AI}`}`),
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
-    h("p", { class: "hint" }, "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
-    h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? " · app iPhone" : ""}`),
+    h("p", { class: "hint" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
+    h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
 }
 
@@ -2364,12 +2377,12 @@ async function runPhotoExtraction(files, forceMode) {
     state.ocrText = text;
     let recipe = null;
     if (mode === "apple" && normSpaceUI(text).length >= 40) { // l'IA de l'iPhone remet en forme le texte lu (et corrige les fautes de lecture)
-      pushLog("Mise en forme par l'IA de l'iPhone (5 à 30 s)…", "run");
+      pushLog(`Mise en forme par l'${LOCAL_AI} (5 à 30 s)…`, "run");
       try {
         const raw = await ZBC.appleRecipeFrom(text, "", "photo");
         const ai = raw && raw.found !== false ? ZBC.aiToRecipe(raw, undefined, { siteName: "Photo" }) : null;
-        if (ai && ai.ingredients.length && ai.steps.length) { recipe = ai; recipe.extractedVia = "photo-apple"; recipe.aiProvider = "apple"; pushLog("Recette mise en forme par l'IA de l'iPhone", "ok"); }
-        else pushLog("L'IA de l'iPhone n'a pas reconnu la recette : découpage automatique", "warn");
+        if (ai && ai.ingredients.length && ai.steps.length) { recipe = ai; recipe.extractedVia = "photo-apple"; recipe.aiProvider = "apple"; pushLog(`Recette mise en forme par l'${LOCAL_AI}`, "ok"); }
+        else pushLog(`L'${LOCAL_AI} n'a pas reconnu la recette : découpage automatique`, "warn");
       } catch (err) { pushLog(err.message, "warn"); }
     }
     if (!recipe) recipe = ZBC.recipeFromText(text, { lines });
@@ -2448,7 +2461,7 @@ function renderSearchPanel() {
     parts.push(...renderHistory());
   }
 
-  parts.push(h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? " · app iPhone" : ""}`));
+  parts.push(h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`));
   return h("section", { "aria-label": "Chercher une recette" }, parts);
 }
 
@@ -2979,7 +2992,7 @@ function renderChefsPanel() {
     countLine,
     listBox,
     more,
-    h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? " · app iPhone" : ""}`));
+    h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`));
 }
 
 function renderCarnet() {
@@ -4409,7 +4422,7 @@ function openSettings() {
   $("#gift-group").hidden = !ZBC.APP;
   $("#set-owner-code").value = store.get("zbc.ownerCode", "");
   $("#gift-list").replaceChildren();
-  $("#settings-version").textContent = `Let Us Cook · version ${APP_VERSION}${Native ? " · app iPhone" : ""}`;
+  $("#settings-version").textContent = `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`;
   sitesUI.editing = null; sitesUI.test = null;
   renderSitesManager();
   $("#set-gesture").value = store.get("zbc.gestureLevel", "normale");
@@ -4455,6 +4468,14 @@ function drawAppleAI() {
   group.hidden = !ZBC.APP;
   if (!ZBC.APP) return;
   const st = ZBC.APPLE_AI_STATUS;
+  $("#apple-ai-group .field-label").textContent = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
+  if (ANDROID) {
+    $("#apple-ai-status").textContent = {
+      available: "Disponible (Gemini Nano) : choisissez « IA du téléphone » dans l'onglet Analyser. Gratuit, hors ligne, rien ne quitte votre téléphone.",
+      notReady: "L'IA du téléphone (Gemini Nano) se télécharge : elle sera utilisée dès qu'elle sera prête.",
+    }[st] || "Ce téléphone ne propose pas d'IA intégrée (Gemini Nano : Pixel 9 ou 10 et quelques modèles haut de gamme récents). Vous pouvez utiliser Gemini ci-dessous.";
+    return;
+  }
   $("#apple-ai-status").textContent = {
     available: "Disponible : choisissez « IA de l'iPhone » dans l'onglet Analyser. Gratuit, hors ligne, rien ne quitte votre téléphone.",
     notEnabled: "Activez Apple Intelligence dans Réglages › Apple Intelligence et Siri pour que Let Us Cook l'utilise (gratuit, rien ne quitte votre téléphone).",
@@ -4485,7 +4506,7 @@ const relayLink = (code) => {
 
 async function acceptAiPass(code) {
   go("#/carnet", true);
-  if (!ZBC.APP) { toast("Ce lien active l'IA dans l'app iPhone Let Us Cook : ouvrez-le sur l'iPhone où l'app est installée."); return; }
+  if (!ZBC.APP) { toast("Ce lien active l'IA dans l'app Let Us Cook : ouvrez-le sur le téléphone où l'app est installée."); return; }
   let info;
   try { info = await ZBC.callRelay("/acces/verifier", { pass: code }); }
   catch (err) { toast(err.message || "Lien d'accès à l'IA non reconnu."); return; }
@@ -4529,7 +4550,7 @@ async function loadGiftList() {
   } catch (err) { list.replaceChildren(); toast(err.message); }
 }
 function openGiftShare(name, link, from) {
-  const text = `${from ? `${from} t'offre` : "Je t'offre"} l'IA dans Let Us Cook (lecture des recettes difficiles, photos de recettes, voix naturelle).\nTouche ce lien sur ton iPhone pour l'activer :\n${link}`;
+  const text = `${from ? `${from} t'offre` : "Je t'offre"} l'IA dans Let Us Cook (lecture des recettes difficiles, photos de recettes, voix naturelle).\nTouche ce lien sur ton téléphone pour l'activer :\n${link}`;
   const enc = encodeURIComponent;
   const close = () => dlg.close();
   const opt = (iconName, label, onclick, href) => href

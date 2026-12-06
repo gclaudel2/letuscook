@@ -53,7 +53,9 @@
   const appleWaiting = new Map();
   window.LUC_appleAIDone = (id, res) => { const w = appleWaiting.get(id); if (w) { appleWaiting.delete(id); w(res); } };
   /** Texte → recette brute (format des IA du relais) par le modèle de l'iPhone. 4 000 tokens au plus : on envoie la partie utile. */
-  function appleAIRecipe(text, title = "", source = "page", max = 6000) {
+  const LOCAL_AI = APP && APP.platform === "android" ? "IA du téléphone" : "IA de l'iPhone";
+  const LOCAL_AI_MAX = (APP && APP.aiMaxChars) || 6000; // Gemini Nano (Android) : contexte plus court
+  function appleAIRecipe(text, title = "", source = "page", max = LOCAL_AI_MAX) {
     let t = String(text || "");
     if (t.length > max) {
       const at = t.search(/ingr[ée]dients?/i);
@@ -62,11 +64,11 @@
     }
     const id = Math.random().toString(36).slice(2);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { appleWaiting.delete(id); reject(new ExtractError("LLM_TIMEOUT", "L'IA de l'iPhone met trop de temps.")); }, 120000);
+      const timer = setTimeout(() => { appleWaiting.delete(id); reject(new ExtractError("LLM_TIMEOUT", `L'${LOCAL_AI} met trop de temps.`)); }, 120000);
       appleWaiting.set(id, (res) => {
         clearTimeout(timer);
         if (res && res.ok) resolve(res.recipe || { found: false });
-        else reject(new ExtractError((res && res.code) || "LLM_FAILED", (res && res.message) || "L'IA de l'iPhone n'a pas pu lire cette recette."));
+        else reject(new ExtractError((res && res.code) || "LLM_FAILED", (res && res.message) || `L'${LOCAL_AI} n'a pas pu lire cette recette.`));
       });
       window.webkit.messageHandlers.letuscook.postMessage({ type: "apple-ai", id, text: t, title: String(title || "").slice(0, 200), source });
     });
@@ -74,7 +76,7 @@
   /** Avec l'IA de l'iPhone ; texte trop long → nouvel essai plus court. */
   async function appleRecipeFrom(text, title, source) {
     try { return await appleAIRecipe(text, title, source); }
-    catch (err) { if (err.code === "TOO_LONG") return appleAIRecipe(text, title, source, 3500); throw err; }
+    catch (err) { if (err.code === "TOO_LONG") return appleAIRecipe(text, title, source, Math.round(LOCAL_AI_MAX * 0.58)); throw err; }
   }
   const WORKER_URL_KEY = "zbc.workerUrl"; // ancien réglage (adresse du relais saisie à la main) : n'est plus utilisé
   try { localStorage.removeItem(WORKER_URL_KEY); } catch { /* */ }
@@ -1160,7 +1162,7 @@
       }
       throw new ExtractError(
         "RELAY_UNREACHABLE",
-        `Impossible de joindre le relais (${workerUrl}). Vérifiez son adresse dans les Réglages : en l'ouvrant dans Safari, vous devez voir un message commençant par « Relais ».`,
+        "Impossible de joindre le service Let Us Cook pour le moment. Vérifiez votre connexion Internet, puis réessayez.",
       );
     }
     let raw = "", readFailed = false;
@@ -1234,7 +1236,7 @@
     return { recipe, complete: isComplete(recipe), meta, getText: () => extractMainText(doc) };
   }
 
-  const PROVIDER_NAMES = { gemini: "Gemini", mistral: "Mistral", anthropic: "Claude", openai: "ChatGPT", apple: "l'IA de l'iPhone" };
+  const PROVIDER_NAMES = { gemini: "Gemini", mistral: "Mistral", anthropic: "Claude", openai: "ChatGPT", apple: `l'${LOCAL_AI}` };
 
   /** onProgress(message, état) est appelé à chaque étape (journal affiché dans l'appli). */
   async function extractRecipe(input, onProgress = () => {}, opts = {}) {
@@ -1266,23 +1268,23 @@
     if (mode === "apple") { // IA de l'iPhone : gratuite, rien ne quitte le téléphone
       const text = getText();
       if (text.length >= CONFIG.MIN_TEXT_FOR_AI) {
-        log("Analyse par l'IA de l'iPhone (5 à 30 s)…", "run");
+        log(`Analyse par l'${LOCAL_AI} (5 à 30 s)…`, "run");
         try {
           const raw = await appleRecipeFrom(text, meta.title, "page");
           let ai = raw && raw.found !== false ? aiToRecipe(raw, page.finalUrl || url, meta) : null;
           if (ai && !ai.ingredients.length && !ai.steps.length) ai = null;
           if (ai) {
             ai.aiProvider = "apple";
-            log(`Recette extraite par l'IA de l'iPhone : ${ai.ingredients.length} ingrédients, ${ai.steps.length} étapes`, "ok");
+            log(`Recette extraite par l'${LOCAL_AI} : ${ai.ingredients.length} ingrédients, ${ai.steps.length} étapes`, "ok");
             return { recipe: partial ? mergeRecipes(partial, ai) : ai, warnings };
           }
-          log("L'IA de l'iPhone n'a pas trouvé de recette dans la page", "warn");
+          log(`L'${LOCAL_AI} n'a pas trouvé de recette dans la page`, "warn");
         } catch (err) {
           log(err.message, "warn");
         }
       }
       if (hasPartial) return { recipe: partial, warnings: ["Recette incomplète : vérifiez sur le site d'origine, ou réessayez avec une autre analyse."] };
-      throw new ExtractError("NO_RECIPE", "L'IA de l'iPhone n'a pas trouvé de recette sur cette page.");
+      throw new ExtractError("NO_RECIPE", `L'${LOCAL_AI} n'a pas trouvé de recette sur cette page.`);
     }
     if (mode !== "gemini") { // sans IA : ce que la lecture du texte a trouvé // app App Store sans clé IA personnelle : pas d'analyse par l'IA
       if (hasPartial) {

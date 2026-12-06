@@ -19,7 +19,10 @@
  *   APNS_KEY, APNS_KEY_ID  (facultatif, secrets) clé de notifications Apple (.p8) : prévient les membres d'un carnet partagé
  *                      quand une recette y est ajoutée (APNS_TEAM_ID et APNS_TOPIC ont des valeurs par défaut)
  *   AI_PASS_MONTHLY    (facultatif) nombre d'utilisations de l'IA par mois pour chaque accès offert à un ami (défaut 300)
- *   APP_KEY            clé de l'app iPhone « Let Us Cook » (App Store) : remplace le code d'accès  [Secret]
+ *   APP_KEY            clé des apps iPhone et Android « Let Us Cook » : remplace le code d'accès  [Secret]
+ *   ANDROID_CERT_SHA256 (facultatif) empreinte(s) SHA-256 du certificat de l'app Android, séparées par des virgules
+ *                      (Play Console › Intégrité de l'appli › Signature) : les liens d'invitation ouvrent alors l'app
+ *                      Android directement, sans passer par le navigateur
  *                      Avec cette clé, l'IA (/ia, /photo, /voix) n'utilise JAMAIS les clés du relais : seulement la clé
  *                      Gemini personnelle de l'utilisateur (en-tête x-user-ai-key), utilisée pour sa demande puis oubliée.
  *   Clés IA, toutes facultatives [Secret]. Avec plusieurs clés, le relais les essaie à tour de rôle
@@ -1087,7 +1090,18 @@ function appleAssociation() {
     applinks: { details: [{ appIDs: IOS_APP_IDS, components: [{ "/": "/rejoindre/*", comment: "Invitation dans un carnet partagé" }] }] },
   }), { headers: { "content-type": "application/json", "cache-control": "max-age=3600" } });
 }
-/** Lien ouvert hors de l'app (app pas installée, ordinateur…) : on bascule vers la version web, qui rejoint le carnet. */
+// Android lit ce fichier pour savoir que les liens /rejoindre/… appartiennent à l'app Let Us Cook (App Links).
+const ANDROID_PACKAGE = "com.letusgeek.letuscook";
+function androidAssociation(env) {
+  const prints = String(env.ANDROID_CERT_SHA256 || "").split(",").map((p) => p.trim().toUpperCase()).filter((p) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(p));
+  const body = prints.length ? [{
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: { namespace: "android_app", package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: prints },
+  }] : [];
+  return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "max-age=3600" } });
+}
+/** Lien ouvert hors de l'app (app pas installée, ordinateur…) : on bascule vers la version web, qui rejoint le carnet.
+ *  Sur Android, on essaie d'abord d'ouvrir l'app Let Us Cook (si elle est installée), sinon la version web. */
 function invitePage(request) {
   const url = new URL(request.url);
   const code = url.pathname.slice("/rejoindre/".length);
@@ -1097,6 +1111,16 @@ function invitePage(request) {
   if (/^(?:https:\/\/[a-z0-9.-]+|http:\/\/localhost)(?::\d+)?\/[^\s"'<>#]*$/i.test(asked)) app = asked;
   const target = `${app}#/rejoindre/${code}`;
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  if (/Android/i.test(request.headers.get("user-agent") || "") && url.searchParams.get("web") !== "1") {
+    // intent:// → l'app Android si elle est installée ; sinon Chrome suit browser_fallback_url (la version web)
+    const intent = `intent://${url.host}/rejoindre/${code}#Intent;scheme=https;package=${ANDROID_PACKAGE};S.browser_fallback_url=${encodeURIComponent(target)};end`;
+    return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invitation · Let Us Cook</title>
+<style>body{font:17px/1.5 system-ui,sans-serif;background:#1f2a26;color:#f3efe4;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}a{color:#e8b84a;display:block;margin:14px 0}</style></head>
+<body><div><h1>Let Us Cook</h1><p>Ouverture de Let Us Cook…</p><p><a href="${esc(intent)}">Ouvrir dans l'app</a><a href="${esc(target)}">Continuer dans le navigateur</a></p></div>
+<script>location.replace(${JSON.stringify(intent)});setTimeout(function(){if(!document.hidden)location.replace(${JSON.stringify(target)})},2500)</script></body></html>`,
+      { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
   return new Response(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Invitation · Let Us Cook</title><meta http-equiv="refresh" content="0;url=${esc(target)}">
 <style>body{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#1f2a26;color:#f3efe4;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}a{color:#e8b84a}</style></head>
@@ -1114,6 +1138,7 @@ export default {
     try {
       if (request.method === "GET" || request.method === "HEAD") {
         if (pathname === "/.well-known/apple-app-site-association" || pathname === "/apple-app-site-association") return appleAssociation();
+        if (pathname === "/.well-known/assetlinks.json") return androidAssociation(env);
         if (pathname.startsWith("/rejoindre/")) return invitePage(request);
       }
       if (request.method !== "POST") throw new RelayError("NOT_FOUND", "Relais Let Us Cook : utilisez POST /page, /ia, /voix, /liens, /apercus ou /photo.", 404);
