@@ -956,14 +956,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.40.0"></script>
-<script src="extracteur.js?v=2.40.0"></script>
+<script src="config.js?v=2.41.0"></script>
+<script src="extracteur.js?v=2.41.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.40.0";
+const APP_VERSION = "2.41.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -2256,7 +2256,7 @@ function renderExtractPanel() {
   const photo = h("div", { class: "photo-hero" },
     h("div", { class: "ph-icon", "aria-hidden": "true" }, icon("camera")),
     h("h2", {}, "Une recette sur un bout de papier ?"),
-    h("p", {}, "La fiche de ma grand-mère, un vieux cahier, une page de livre : prenez-la en photo. Let Us Cook la remet au propre et vous guide pas à pas."),
+    h("p", {}, "La fiche de ma grand-mère, un vieux cahier, une page de livre : prenez-la en photo. Let Us Cook en fait une vraie recette, à modifier, à partager et à cuisiner pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
       state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Prendre en photo"]),
     photoInput,
@@ -2494,7 +2494,7 @@ function renderSearchPanel() {
   } else if (!S.results.length && !S.loading) {
     parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
       h("span", { class: "faim-emoji" }, "📜"),
-      h("span", {}, h("strong", {}, "La recette de ma grand-mère"), h("small", {}, "Sur un bout de papier\u00a0? Prenez-la en photo, l'IA la remet au propre.")),
+      h("span", {}, h("strong", {}, "La recette de ma grand-mère"), h("small", {}, "Sur un bout de papier\u00a0? Faites-en une recette numérique, modifiable et à partager.")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
       h("span", { class: "faim-emoji" }, "🍽️"),
