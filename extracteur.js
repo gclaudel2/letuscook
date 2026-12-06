@@ -1408,25 +1408,23 @@
    */
   const DEFAULT_SEARCH_SITES = [
     { id: "marmiton", name: "Marmiton", host: "www.marmiton.org", urls: ["https://www.marmiton.org/recettes/recherche.aspx?aqt={q}"], recipe: "^/recettes/recette_[\\w-]+\\.aspx$" },
-    { id: "elle", name: "Elle à table", host: "www.elle.fr", urls: ["https://www.elle.fr/Recherche?q={q}", "https://www.elle.fr/recherche?q={q}"], recipe: "^/Elle-a-Table/Recettes-de-cuisine/[\\w-]+-\\d+$" },
-    { id: "cuisineactuelle", name: "Cuisine Actuelle", host: "www.cuisineactuelle.fr", urls: ["https://www.cuisineactuelle.fr/recherche?q={q}", "https://www.cuisineactuelle.fr/recherche?search={q}"], recipe: "^/recettes/[\\w-]+-\\d+$" },
+    { id: "cuisineactuelle", name: "Cuisine Actuelle", host: "www.cuisineactuelle.fr", urls: ["https://www.cuisineactuelle.fr/recettes/recherche_terme.aspx?recherche={q}"], recipe: "^/recettes/[\\w-]+-\\d+$" },
     { id: "750g", name: "750g", host: "www.750g.com", urls: ["https://www.750g.com/recherche/?q={q}"], recipe: "^/[\\w-]+-r\\d+\\.htm$" },
-    { id: "jdf", name: "Journal des Femmes", host: "cuisine.journaldesfemmes.fr", urls: ["https://cuisine.journaldesfemmes.fr/s/?f_libelle={q}"], recipe: "^/recette/\\d+-[\\w-]+$" },
+    { id: "jdf", name: "Journal des Femmes", host: "cuisine.journaldesfemmes.fr", urls: ["https://cuisine.journaldesfemmes.fr/recette-{slug}", "https://cuisine.journaldesfemmes.fr/s/?f_libelle={q}"], recipe: "^/recette/\\d+-[\\w-]+$" },
     { id: "cuisineaz", name: "Cuisine AZ", host: "www.cuisineaz.com", urls: ["https://www.cuisineaz.com/recettes/recherche_terme.aspx?recherche={q}"], recipe: "^/recettes/[\\w-]+-\\d+\\.aspx$" },
     { id: "ricardo", name: "Ricardo", host: "www.ricardocuisine.com", urls: ["https://www.ricardocuisine.com/recherche?searchValue={q}"], recipe: "^/recettes/\\d+-[\\w-]+$" },
     { id: "papilles", name: "Papilles et Pupilles", host: "www.papillesetpupilles.fr", urls: ["https://www.papillesetpupilles.fr/?s={q}"], recipe: "^/\\d{4}/\\d{2}/[\\w-]+\\.html/?$" },
-    { id: "chefsimon", name: "Chef Simon", host: "chefsimon.com", urls: ["https://chefsimon.com/recherche?q={q}", "https://chefsimon.com/search?q={q}"] },
+    { id: "chefsimon", name: "Chef Simon", host: "chefsimon.com", urls: ["https://chefsimon.com/recettes/search?search_string={q}"], recipe: "^/gourmets/[\\w-]+/recettes/[\\w-]+$" },
     { id: "herve", name: "Hervé Cuisine", host: "www.hervecuisine.com", urls: ["https://www.hervecuisine.com/?s={q}"] },
     { id: "ietflp", name: "Il était une fois la pâtisserie", host: "www.iletaitunefoislapatisserie.com", urls: ["https://www.iletaitunefoislapatisserie.com/?s={q}"] },
-    { id: "ptitchef", name: "Ptitchef", host: "www.ptitchef.com", urls: ["https://www.ptitchef.com/recettes/recherche?q={q}", "https://www.ptitchef.com/recherche?q={q}"] },
-    // Recettes de chefs (étoilés et grands noms)
-    { id: "atelierdeschefs", name: "L'Atelier des Chefs", host: "www.atelierdeschefs.fr", chef: true, urls: ["https://www.atelierdeschefs.fr/fr/recherche?q={q}", "https://www.atelierdeschefs.fr/recherche?q={q}"] },
+    { id: "ptitchef", name: "Ptitchef", host: "www.ptitchef.com", urls: ["https://www.ptitchef.com/index.php?obj=front&action=recherche&q={q}"], recipe: "^/recettes/[\\w-]+/[\\w-]+-fid-\\d+$" },
   ];
   // Les sites ajoutés dans une nouvelle version rejoignent aussi les listes déjà personnalisées
-  const SITES_VERSION = 4;
+  const SITES_VERSION = 5;
   // Retirés : Michelin (remplacé par l'index), Madame Figaro (bloque les lectures automatiques),
   // Cuisine et Vins de France (erreur 526 : refuse les connexions du relais)
-  const RETIRED_SITES = ["michelin", "madamefigaro", "cvf"];
+  // Elle à table (recherche faite uniquement dans le navigateur, rien de lisible) et L'Atelier des Chefs (bloque le relais) : déc. 2026
+  const RETIRED_SITES = ["michelin", "madamefigaro", "cvf", "elle", "atelierdeschefs"];
   const SITES_VERSION_KEY = "zbc.sites.version";
   const SITES_REMOVED_KEY = "zbc.sites.removed";
   const SITES_KEY = "zbc.sites";
@@ -1449,6 +1447,8 @@
         let list = stored.filter((x) => x && x.host && !RETIRED_SITES.includes(x.id));
         if (Number(localStorage.getItem(SITES_VERSION_KEY) || 1) < SITES_VERSION) {
           const removed = JSON.parse(localStorage.getItem(SITES_REMOVED_KEY) || "[]");
+          // adresses de recherche des sites d'origine mises à jour (les sites changent leurs pages de recherche)
+          list = list.map((x) => { const d = DEFAULT_SEARCH_SITES.find((y) => y.id === x.id); return d ? { ...d, enabled: x.enabled } : x; });
           const ids = new Set(list.map((x) => x.id));
           list = list.concat(DEFAULT_SEARCH_SITES.filter((d) => !ids.has(d.id) && !removed.includes(d.id)).map((d) => ({ ...d, enabled: true })));
           localStorage.setItem(SITES_KEY, JSON.stringify(list));
@@ -1473,16 +1473,18 @@
     try { localStorage.removeItem(SITES_KEY); localStorage.removeItem(SITES_REMOVED_KEY); } catch { /* */ }
   }
   /** Prépare un site pour la recherche (adresses → fonctions, forme des recettes → RegExp). */
+  /** « Gratin dauphinois » → « gratin-dauphinois » (adresses de type /recette-gratin-dauphinois). */
+  const slugOf = (q) => String(q || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   function compileSite(raw) {
     let recipe = null;
     if (raw.recipe) { try { recipe = new RegExp(raw.recipe, "i"); } catch { recipe = null; } }
-    const templates = (raw.urls || []).filter((t) => /\{q\}/.test(t));
+    const templates = (raw.urls || []).filter((t) => /\{(q|slug)\}/.test(t));
     return {
       name: raw.name || raw.host,
       host: raw.host,
       chef: !!raw.chef,
       recipe,
-      url: (templates.length ? templates : guessSearchUrls(raw.host)).map((t) => (q) => t.split("{q}").join(enc(q))),
+      url: (templates.length ? templates : guessSearchUrls(raw.host)).map((t) => (q) => t.split("{q}").join(enc(q)).split("{slug}").join(slugOf(q))),
     };
   }
   const activeSites = () => getSearchSites().filter((x) => x.enabled !== false).map(compileSite);
