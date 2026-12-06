@@ -26,7 +26,6 @@
   // IA de l'app : uniquement avec la clé Gemini personnelle de l'utilisateur (et son accord), jamais celle du relais
   const USER_AI_KEY = "zbc.userAiKey", USER_AI_CONSENT = "zbc.userAiConsent";
   function userAiKey() {
-    if (!APP) return "";
     try { return localStorage.getItem(USER_AI_CONSENT) === "oui" ? (localStorage.getItem(USER_AI_KEY) || "").trim() : ""; } catch { return ""; }
   }
   // IA offerte par le propriétaire du relais (lien « IA » reçu d'un ami) : { code, from, name }
@@ -1153,7 +1152,7 @@
         headers: {
           "content-type": "application/json",
           ...(APP && APP.key ? { "x-app-key": APP.key } : accessCode ? { "x-access-code": accessCode } : {}),
-          ...(APP && AI_PATHS.has(path) && (opts.userKey || userAiKey()) ? { "x-user-ai-key": opts.userKey || userAiKey() }
+          ...(AI_PATHS.has(path) && (opts.userKey || userAiKey()) ? { "x-user-ai-key": opts.userKey || userAiKey() }
             : APP && AI_PATHS.has(path) && aiPass() ? { "x-ai-pass": aiPass().code } : {}),
         },
         body: JSON.stringify(body),

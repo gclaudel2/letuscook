@@ -909,6 +909,7 @@ window.applyTheme = function (name) {
         <a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="flex:1">Obtenir une clé</a>
       </div>
       <p id="ai-status" role="status"></p>
+      <p id="ai-web-note" hidden>Sur la version web, la clé est facultative : sans elle, Gemini utilise l'IA du relais Let Us Cook (si votre code d'accès le permet). Avec elle, c'est votre propre quota Google qui est utilisé.</p>
       <p>Il faut avoir 18 ans pour créer une clé. Avec une clé gratuite, Google peut utiliser ces contenus pour améliorer ses services. Votre clé reste sur ce téléphone ; videz le champ pour arrêter d'utiliser l'IA.</p>
     </div>
     <div class="group" id="gift-group" hidden>
@@ -974,14 +975,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.42.0"></script>
-<script src="extracteur.js?v=2.42.0"></script>
+<script src="config.js?v=2.43.0"></script>
+<script src="extracteur.js?v=2.43.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.42.0";
+const APP_VERSION = "2.43.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -4735,9 +4736,10 @@ function renderAnalysisChoice() {
     h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]),
       h("span", {}, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite." : ANALYSIS_DESC[m])))));
   // Clé Gemini et IA offerte : affichées seulement quand Gemini est choisi
-  const gem = !!ZBC.APP && cur === "gemini";
-  $("#ai-group").hidden = !gem;
-  $("#gift-group").hidden = !gem;
+  const gem = cur === "gemini";
+  $("#ai-group").hidden = !gem;                 // clé personnelle : app et version web
+  $("#gift-group").hidden = !gem || !ZBC.APP;   // offrir son IA : depuis l'app
+  $("#ai-web-note").hidden = !!ZBC.APP;
 }
 
 function openSettings(section) {
@@ -4783,7 +4785,7 @@ $("#settings").addEventListener("close", () => {
   try {
     const code = $("#set-code").value;
     code ? localStorage.setItem(ZBC.ACCESS_CODE_KEY, code) : localStorage.removeItem(ZBC.ACCESS_CODE_KEY);
-    if (ZBC.APP) {
+    {
       const aiKey = $("#set-ai-key").value.trim(), consent = $("#set-ai-consent").checked;
       aiKey ? localStorage.setItem(ZBC.USER_AI_KEY, aiKey) : localStorage.removeItem(ZBC.USER_AI_KEY);
       consent ? localStorage.setItem(ZBC.USER_AI_CONSENT, "oui") : localStorage.removeItem(ZBC.USER_AI_CONSENT);
@@ -4791,9 +4793,7 @@ $("#settings").addEventListener("close", () => {
       if (aiKey && !consent) { toast("Clé enregistrée, mais l'IA reste coupée : cochez l'accord pour l'activer."); }
       else toast(aiKey ? "Réglages enregistrés · IA activée" : "Réglages enregistrés");
       if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome();
-      return;
     }
-    toast("Réglages enregistrés");
   } catch { toast("Réglages non enregistrés (stockage indisponible)."); }
 });
 
@@ -4823,7 +4823,6 @@ function drawAppleAI() {
 /* ── IA offerte par un ami (lien « IA ») et IA offerte à mes amis ── */
 function drawAiStatus() {
   const status = $("#ai-status");
-  if (!ZBC.APP) { status.textContent = ""; return; }
   const pass = ZBC.aiPass();
   if (ZBC.userAiKey()) status.textContent = "IA activée avec votre clé.";
   else if (pass) {
@@ -4832,7 +4831,7 @@ function drawAiStatus() {
       try { localStorage.removeItem(ZBC.AI_PASS); } catch { /* */ }
       drawAiStatus(); toast("IA offerte retirée");
     } }, "Ne plus l'utiliser"));
-  } else status.textContent = "IA désactivée.";
+  } else status.textContent = ZBC.APP ? "IA désactivée." : "Sans clé : Gemini passe par l'IA du relais Let Us Cook.";
 }
 const relayLink = (code) => {
   const relay = ZBC.getWorkerUrl();

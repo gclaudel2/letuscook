@@ -1157,7 +1157,9 @@ export default {
         // clé personnelle de l'utilisateur, sinon accès offert par le propriétaire du relais (lien « IA »)
         if (!request.headers.get("x-user-ai-key") && request.headers.get("x-ai-pass")) await useAiPass(request, env, pathname !== "/cle");
         else env = userAiEnv(request, env);
-      } else if (pathname === "/cle") throw new RelayError("NOT_FOUND", "Route réservée à l'app.", 404);
+      } else if (AI_ROUTES.has(pathname) && request.headers.get("x-user-ai-key")) {
+        env = userAiEnv(request, env); // version web avec la clé Gemini personnelle de l'utilisateur
+      } else if (pathname === "/cle") throw new RelayError("NOT_FOUND", "Route réservée à la clé personnelle.", 404);
       const body = await request.json().catch(() => null);
       if (pathname.startsWith("/acces/")) return json(await handleAiPass(pathname.slice(7), body, env), 200, cors);
       if (pathname === "/cle") return json(await handleKeyCheck(env), 200, cors);
