@@ -292,6 +292,17 @@
   .folder-tools .link-btn { font-size: 13.5px; }
   .r-folder { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 14px; }
   .r-folder svg { width: 15px; height: 15px; }
+  .pair-btn { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--ink); font-weight: 650; font-size: 15px; }
+  .pair-dlg h3 { margin: 18px 0 8px; font: var(--head-w) 19px/1.2 var(--head); color: var(--accent); }
+  .pair-for { margin: 2px 0 0; color: var(--muted); }
+  .pair-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .pair-list li { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
+  .pair-list strong { display: block; font-size: 16px; }
+  .pair-names { display: block; margin-top: 2px; font-weight: 600; }
+  .pair-list small { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; line-height: 1.35; }
+  .pair-soft { margin: 10px 2px 0; color: var(--muted); font-size: 14.5px; }
+  .pair-sides { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  .pair-legal { margin: 18px 0 0; color: var(--muted); font-size: 12.5px; text-align: center; }
   .edit-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .share-opt.current { border-color: var(--accent); }
   .po-spin { color: var(--accent); width: 34px; height: 34px; }
@@ -975,14 +986,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.43.0"></script>
-<script src="extracteur.js?v=2.43.0"></script>
+<script src="config.js?v=2.44.0"></script>
+<script src="extracteur.js?v=2.44.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.43.0";
+const APP_VERSION = "2.44.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -3859,6 +3870,152 @@ function openPhotoViewer(srcs, start = 0) {
   dlg.showModal();
 }
 
+/* ════════════ Accords mets et vins, accompagnements ════════════ */
+/*
+ * Conseils classiques de la cuisine française, calculés sur le téléphone à partir du titre et des ingrédients :
+ * instantané, gratuit, sans Internet ni IA. Les accompagnements ne sont proposés que si la recette n'en prévoit pas.
+ */
+const fold = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe");
+const PAIR_RULES = [
+  // [id, motif (titre + ingrédients), vins, accompagnements]
+  ["chocolat", /chocolat|cacao|brownie|fondant au choc/, [
+    ["Rouge doux naturel", "Banyuls, Maury ou un porto tawny", "leurs notes de fruits secs et de cacao prolongent le chocolat"]], null],
+  ["fruits-rouges", /fraise|framboise|fruits rouges|cerise|myrtille|cassis/, [
+    ["Effervescent", "Crémant rosé, champagne rosé", "la bulle et le fruit rouge allègent le dessert"],
+    ["Doux", "Muscat de Rivesaltes", "pour les desserts bien sucrés"]], null],
+  ["agrumes", /citron|orange|agrume|pamplemousse|yaourt|yogourt/, [
+    ["Blanc moelleux", "Muscat de Beaumes-de-Venise, Jurançon moelleux", "fraîcheur et douceur qui répondent aux agrumes"],
+    ["Effervescent", "Crémant d'Alsace ou de Loire", "si le gâteau est léger"]], null],
+  ["pomme", /pomme|poire|tatin|coing|rhubarbe/, [
+    ["Blanc moelleux", "Coteaux du Layon, Vouvray moelleux", "le chenin aux notes de pomme cuite et de miel"],
+    ["Sans raisin", "Cidre brut ou poiré", "l'accord normand par excellence"]], null],
+  ["dessert", /gateau|tarte sucree|cake|creme brulee|creme caramel|flan|clafoutis|crepe|gaufre|tiramisu|panna cotta|mousse|madeleine|financier|cookie|muffin|charlotte|glace|sorbet|meringue|pavlova|brioche|beignet|riz au lait/, [
+    ["Blanc liquoreux", "Sauternes, Monbazillac ou Loupiac", "accord classique des desserts à la crème et à la vanille"],
+    ["Effervescent", "Clairette de Die, crémant", "plus léger, pour finir le repas en fraîcheur"]], null],
+  ["fruits-de-mer", /moule|huitre|crevette|langoustine|homard|crabe|saint-jacques|st-jacques|coquille|calamar|encornet|seiche|poulpe|bulot|palourde/, [
+    ["Blanc sec, vif", "Muscadet sur lie, Picpoul de Pinet", "iodé et salin, il prolonge la mer"],
+    ["Blanc plus ample", "Chablis, Pouilly-Fuissé", "pour les noix de Saint-Jacques ou les crustacés en sauce"],
+    ["Effervescent", "Champagne brut", "l'accord de fête"]],
+    ["Frites maison (avec les moules)", "Riz pilaf", "Pain grillé et beurre demi-sel"]],
+  ["poisson-fume", /saumon fume|truite fumee|haddock|hareng/, [
+    ["Blanc sec", "Sancerre, Pouilly-Fumé", "le sauvignon tranche le gras du poisson fumé"]],
+    ["Blinis et crème citronnée", "Pommes de terre tièdes", "Salade de fenouil"]],
+  ["poisson", /saumon|cabillaud|colin|merlu|lieu|bar |loup|dorade|daurade|sole|truite|thon|maquereau|sardine|lotte|eglantier|poisson|turbot|merlan|rouget|espadon/, [
+    ["Blanc sec", "Chablis, Bourgogne aligoté, Muscadet", "frais et minéral pour le poisson blanc"],
+    ["Blanc ample", "Meursault, Pessac-Léognan blanc", "si le poisson est en sauce au beurre ou à la crème"],
+    ["Rosé", "Côtes de Provence, Bandol rosé", "pour le thon, la sardine ou le poisson grillé"]],
+    ["Riz pilaf ou riz basmati", "Légumes vapeur (haricots verts, courgettes)", "Fenouil braisé", "Pommes de terre vapeur persillées"]],
+  ["fromage-fondu", /raclette|fondue|tartiflette|reblochon|mont d'or|croziflette|aligot/, [
+    ["Blanc de Savoie", "Apremont, Chignin, Roussette de Savoie", "vif, il équilibre le fromage fondu"],
+    ["Rouge léger", "Mondeuse, Gamay de Savoie", "si l'on préfère le rouge"]],
+    ["Salade verte bien vinaigrée", "Cornichons et oignons au vinaigre", "Charcuterie de montagne"]],
+  ["choucroute", /choucroute|baeckeoffe|flammekueche|tarte flambee/, [
+    ["Blanc d'Alsace", "Riesling, Sylvaner", "l'accord régional, vif et sec"],
+    ["Bière", "Bière blonde d'Alsace", "tout aussi traditionnelle"]], null],
+  ["gibier", /chevreuil|sanglier|biche|lievre|faisan|perdreau|gibier|cerf/, [
+    ["Rouge puissant", "Pomerol, Côte-Rôtie, Madiran", "des tanins et des notes épicées pour une viande de caractère"],
+    ["Rouge du Rhône", "Gigondas, Châteauneuf-du-Pape", "généreux, pour les civets"]],
+    ["Purée de céleri ou de marrons", "Spätzle ou tagliatelles fraîches", "Champignons poêlés", "Poêlée de légumes racines"]],
+  ["canard", /canard|magret|confit|foie gras/, [
+    ["Rouge du Sud-Ouest", "Madiran, Cahors, Saint-Mont", "l'accord du terroir du canard"],
+    ["Rouge de Bordeaux", "Saint-Émilion, Fronsac", "plus souple"],
+    ["Blanc liquoreux (foie gras)", "Sauternes, Jurançon moelleux", "avec le foie gras seulement"]],
+    ["Pommes de terre sarladaises", "Purée de céleri", "Haricots verts à l'ail", "Poêlée de cèpes"]],
+  ["agneau", /agneau|gigot|souris d'agneau|navarin|mechoui|tajine d'agneau/, [
+    ["Rouge de Bordeaux", "Pauillac, Saint-Julien, Médoc", "l'accord classique du gigot"],
+    ["Rouge du Sud", "Bandol, Côtes-du-Rhône Villages", "pour l'agneau aux herbes ou aux épices"]],
+    ["Flageolets ou haricots blancs", "Gratin dauphinois", "Légumes du soleil rôtis", "Semoule aux raisins (pour les tajines)"]],
+  ["boeuf-mijote", /bourguignon|daube|pot-au-feu|pot au feu|joue de boeuf|carbonade|paleron|boeuf braise|estouffade|chili con carne/, [
+    ["Rouge de Bourgogne", "Bourgogne rouge, Mercurey, Givry", "souvent le vin de la cuisson : on boit le même"],
+    ["Rouge du Rhône", "Côtes-du-Rhône, Crozes-Hermitage", "rond et épicé pour les plats mijotés"]],
+    ["Purée de pommes de terre maison", "Tagliatelles fraîches au beurre", "Pommes de terre vapeur", "Carottes glacées"]],
+  ["boeuf", /boeuf|steak|entrecote|bavette|faux-filet|rumsteck|onglet|cote de boeuf|tournedos|filet mignon de boeuf|burger|hamburger|tartare/, [
+    ["Rouge charpenté", "Saint-Émilion, Cahors, Saint-Joseph", "la viande rouge grillée appelle des tanins"],
+    ["Rouge plus léger", "Morgon, Fleurie, Chinon", "pour le tartare ou le burger"]],
+    ["Frites maison", "Pommes de terre sautées", "Haricots verts", "Salade verte", "Gratin dauphinois"]],
+  ["veau", /veau|blanquette|osso|escalope|paupiette/, [
+    ["Blanc rond", "Bourgogne blanc, Mâcon, Saint-Véran", "pour la blanquette et le veau à la crème"],
+    ["Rouge léger", "Pinot noir de Bourgogne, Saint-Nicolas-de-Bourgueil", "pour le veau rôti ou l'osso buco"]],
+    ["Riz blanc", "Tagliatelles", "Champignons de Paris à la crème", "Petits légumes glacés"]],
+  ["porc", /porc|cochon|echine|filet mignon|travers|saucisse|lard|lardon|jambon|rougail|chorizo|andouillette|boudin|cassoulet|petit sale/, [
+    ["Rouge fruité", "Beaujolais (Morgon, Brouilly), Côtes-du-Rhône", "léger et gourmand avec le porc"],
+    ["Blanc aromatique", "Pinot gris d'Alsace", "pour le filet mignon aux fruits ou à la moutarde"]],
+    ["Lentilles vertes du Puy", "Purée de pommes de terre", "Chou braisé", "Pommes de terre rôties"]],
+  ["volaille-creme", /(poulet|volaille|pintade|dinde|chapon|coquelet).*(creme|morille|vin jaune)|(creme|morille|vin jaune).*(poulet|volaille|pintade|dinde|chapon)/, [
+    ["Blanc du Jura ou de Bourgogne", "Côtes du Jura, Bourgogne blanc, Meursault", "la crème et les morilles aiment le chardonnay"]],
+    ["Riz blanc", "Tagliatelles fraîches", "Pommes de terre vapeur"]],
+  ["volaille", /poulet|volaille|pintade|dinde|chapon|coquelet|caille|poularde/, [
+    ["Rouge léger", "Bourgogne rouge, Alsace pinot noir, Beaujolais", "souple et fruité pour la volaille rôtie"],
+    ["Blanc rond", "Mâcon, Côtes-du-Rhône blanc", "si l'on préfère le blanc"]],
+    ["Pommes de terre rôties au thym", "Haricots verts", "Purée maison", "Poêlée de légumes de saison"]],
+  ["epice", /curry|massala|masala|tandoori|thai|lait de coco|gingembre|piment|harissa|sriracha|wok|soja|teriyaki|pad thai|tikka/, [
+    ["Blanc aromatique", "Gewurztraminer, Riesling demi-sec", "un peu de douceur calme les épices"],
+    ["Bière", "Bière blonde ou IPA légère", "fraîche avec les plats pimentés"]],
+    ["Riz basmati ou riz thaï", "Pain naan", "Concombre au yaourt (raïta)"]],
+  ["pates-tomate", /pizza|lasagne|bolognaise|spaghetti|penne|arrabbiata|parmigiana|ratatouille|sauce tomate|tian|caponata|gnocchi/, [
+    ["Rouge du Sud", "Côtes-du-Rhône, Languedoc, un chianti", "l'acidité de la tomate aime les rouges solaires"],
+    ["Rosé", "Côtes de Provence", "en été"]],
+    ["Salade de roquette au parmesan", "Pain à l'ail", "Légumes grillés"]],
+  ["champignons", /champignon|cepe|girolle|morille|truffe|risotto/, [
+    ["Rouge élégant", "Bourgogne rouge (pinot noir), Pessac-Léognan", "notes de sous-bois qui répondent aux champignons"],
+    ["Blanc ample", "Bourgogne blanc, Jura chardonnay", "pour le risotto ou les champignons à la crème"]],
+    ["Salade verte", "Viande blanche rôtie", "Pain de campagne grillé"]],
+  ["oeufs-tartes", /quiche|tarte salee|omelette|frittata|gratin|souffle|croque|cake sale|oeuf/, [
+    ["Blanc sec", "Riesling, Pinot blanc d'Alsace, Mâcon", "frais avec les œufs et la pâte"],
+    ["Rouge léger", "Beaujolais", "si la tarte contient lardons ou fromage"]],
+    ["Salade verte", "Salade de crudités", "Tomates à la vinaigrette"]],
+  ["legumes", /salade|soupe|veloute|gaspacho|legume|courgette|aubergine|poivron|lentille|pois chiche|falafel|houmous|tofu|vegetarien|vegan|potage/, [
+    ["Blanc sec", "Sauvignon de Touraine, Bordeaux blanc", "vif et herbacé pour les légumes"],
+    ["Rosé", "Côtes de Provence, Tavel", "polyvalent et frais"]],
+    ["Pain de campagne", "Fromage frais aux herbes", "Une céréale (quinoa, boulgour)"]],
+];
+const PAIR_DEFAULT = [["Rouge souple", "Côtes-du-Rhône, Bourgogne rouge", "polyvalent, il va avec la plupart des plats"],
+  ["Blanc sec", "Mâcon, Côtes de Gascogne", "si le plat est léger ou à la crème"]];
+const SIDE_INGREDIENTS = /pomme(s)? de terre|patate|frite|puree|\briz\b|pates|tagliatelle|spaghetti|penne|nouille|semoule|couscous|quinoa|boulgour|polenta|haricots? blancs?|lentille|flageolet|gnocchi/;
+const NO_ALCOHOL = { rouge: "Jus de raisin rouge pétillant, thé noir glacé", blanc: "Eau pétillante au citron, jus de pomme artisanal", doux: "Thé, café, ou un jus de fruits frais" };
+
+function pairingFor(recipe) {
+  const title = fold(recipe.title);
+  const ings = (recipe.ingredients || []).map((i) => fold(typeof i === "string" ? i : i.name || i.raw)).join(" ; ");
+  const steps = (recipe.steps || []).map((s) => fold(s.text || s)).join(" ");
+  const all = `${title} ; ${ings}`;
+  // le titre décide en priorité (« tarte aux pommes » n'est pas un plat de porc parce qu'on y met du beurre…)
+  const rule = PAIR_RULES.find(([, re]) => re.test(title)) || PAIR_RULES.find(([, re]) => re.test(all));
+  const id = rule ? rule[0] : "autre";
+  const isDessert = ["chocolat", "fruits-rouges", "agrumes", "pomme", "dessert"].includes(id);
+  const wines = rule ? rule[2] : PAIR_DEFAULT;
+  const color = isDessert ? "doux" : /blanc|effervescent|bi[eè]re/i.test(wines[0][0]) ? "blanc" : "rouge";
+  // accompagnement déjà prévu ? ingrédients de garniture, ou « servir avec… » dans les étapes
+  const hasSide = SIDE_INGREDIENTS.test(ings) || /servir avec|accompagn|servez avec|a servir avec|garniture/.test(steps);
+  const always = id === "fromage-fondu"; // raclette, fondue : on propose toujours ce qui va autour
+  const sides = isDessert || !rule || !rule[3] || (hasSide && !always) ? null : rule[3];
+  const generic = !isDessert && !hasSide && !sides ? ["Salade verte", "Pommes de terre rôties", "Légumes de saison poêlés"] : null;
+  return { id, isDessert, wines, noAlcohol: NO_ALCOHOL[color], hasSide, sides: sides || generic };
+}
+
+function openPairing(recipe) {
+  const p = pairingFor(recipe);
+  const close = () => dlg.close();
+  const wineList = h("ul", { class: "pair-list" }, p.wines.map(([type, names, why]) => h("li", {},
+    h("strong", {}, type), h("span", { class: "pair-names" }, names), h("small", {}, why))));
+  const sides = p.sides
+    ? [h("h3", {}, "Pour accompagner"), h("ul", { class: "pair-sides" }, p.sides.map((x) => h("li", {}, x)))]
+    : p.isDessert ? [] : [h("h3", {}, "Pour accompagner"), h("p", { class: "hint", style: "margin-top:4px" }, "La recette prévoit déjà son accompagnement.")];
+  const dlg = h("dialog", { class: "share-dlg pair-dlg", "aria-labelledby": "pair-title" },
+    h("h2", { id: "pair-title", tabindex: "-1" }, p.isDessert ? "Avec ce dessert" : "Avec ce plat"),
+    h("p", { class: "pair-for" }, recipe.title),
+    h("h3", {}, "Le vin"),
+    wineList,
+    h("p", { class: "pair-soft" }, h("strong", {}, "Sans alcool : "), p.noAlcohol),
+    ...sides,
+    h("p", { class: "pair-legal" }, "L'abus d'alcool est dangereux pour la santé, à consommer avec modération."),
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:12px", onclick: close }, "Fermer"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#pair-title", dlg)?.focus?.();
+}
+
 /* ════════════ Relire la photo d'une recette (autre analyse) ════════════ */
 function reanalyzePhotos(recipe, saved) {
   const modes = ZBC.analysisModes();
@@ -4237,6 +4394,8 @@ function renderRecipe(recipe, { saved }) {
     header.push(h("ul", { class: "chips", "aria-label": "En bref" },
       chips.map(([label, min]) => h("li", { class: "chip" }, `${label} `, h("b", {}, formatMinutes(min)))), extraChips));
   }
+  if (recipe.ingredients?.length || recipe.title) header.push(h("button", { type: "button", class: "pair-btn", onclick: () => openPairing(recipe) },
+    h("span", { "aria-hidden": "true" }, "🍷"), "Accord vin & accompagnement"));
   const source = safeHttpUrl(recipe.sourceUrl);
   if (source) header.push(h("a", { class: "source", href: source, target: "_blank", rel: "noopener noreferrer" }, "Source : ", h("span", {}, recipe.siteName || hostOf(source)), " ↗"));
   const VIA = {
