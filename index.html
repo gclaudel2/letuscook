@@ -4462,7 +4462,7 @@ function renderAnalysisChoice() {
     onclick: () => { ZBC.setAnalysisMode(m); renderAnalysisChoice(); if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); },
   }, h("span", { class: "an-dot", "aria-hidden": "true" }),
     h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]),
-      h("span", {}, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé, gratuite : renseignez-la ci-dessous." : ANALYSIS_DESC[m])))));
+      h("span", {}, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite." : ANALYSIS_DESC[m])))));
   // Clé Gemini et IA offerte : affichées seulement quand Gemini est choisi
   const gem = !!ZBC.APP && cur === "gemini";
   $("#ai-group").hidden = !gem;
