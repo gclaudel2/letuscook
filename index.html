@@ -655,6 +655,8 @@
   .hero.compact .brand .accent { margin-left: 0.25em; }
   .hero.compact .tagline { display: none; }
   .search-btn { width: 56px; padding: 0; flex: none; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .paste-btn { width: 56px; padding: 0; flex: none; }
+  .paste-hint { margin: 8px 2px 0; font-size: 13.5px; }
   .sources { margin: -6px 2px 12px; font-size: 12px; color: var(--muted); }
   .search-status .sources { margin: 4px 0 0; }
   .search-status { margin: 16px 2px 10px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -989,14 +991,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.47.0"></script>
-<script src="extracteur.js?v=2.47.0"></script>
+<script src="config.js?v=2.48.0"></script>
+<script src="extracteur.js?v=2.48.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.47.0";
+const APP_VERSION = "2.48.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1056,6 +1058,7 @@ const ICONS = {
   star: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  home: "M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
   hand: "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0",
@@ -2240,7 +2243,7 @@ function renderTabbar() {
     onclick: () => { if (state.tab === id && id === "recherche") resetHome(); else go(hash); },
   }, h("span", { class: "tabbar-icon" }, icon(iconName), extra), h("span", { class: "tabbar-label" }, label));
   bar.replaceChildren(
-    tab("recherche", "#/", "search", "Chercher"),
+    tab("recherche", "#/", "home", "Accueil"),
     tab("extraire", "#/lien", "camera", "Analyser"),
     tab("chefs", "#/chefs", "star", "Explorer"),
     tab("carnet", "#/carnet", "bookmark", "Carnet", unseen ? h("span", { class: "tabbar-count new", "aria-label": `${unseen} nouvelle(s)` }, String(unseen)) : n ? h("span", { class: "tabbar-count" }, n > 99 ? "99+" : String(n)) : null));
@@ -2488,6 +2491,57 @@ async function runPhotoExtraction(files, forceMode) {
   }
 }
 
+/* ════════════ Coller une photo ou un lien (accueil) ════════════ */
+const RECIPE_URL = /^\s*(https?:\/\/\S+)\s*$/i;
+/** Presse-papiers du collage (événement « paste ») : photo → analyse de la photo ; lien seul → recette. Vrai si pris en charge. */
+function handlePaste(data) {
+  if (!data) return false;
+  const file = [...(data.files || [])].find((f) => f.type.startsWith("image/"))
+    || [...(data.items || [])].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).find(Boolean);
+  if (file) { analyzePastedPhoto(file); return true; }
+  const m = RECIPE_URL.exec(data.getData?.("text") || "");
+  if (m) { openPastedLink(m[1]); return true; }
+  return false;
+}
+function analyzePastedPhoto(file) {
+  const named = file.name ? file : new File([file], "photo-collee.png", { type: file.type || "image/png" });
+  go("#/lien");
+  setTimeout(() => runPhotoExtraction([named]), 50);
+}
+function openPastedLink(url) {
+  const saved = findBySource(url);
+  if (saved) return go(`#/r/${encodeURIComponent(saved.id)}`);
+  const invite = /\/rejoindre\/|#\/partage\//.test(url);
+  if (invite) { go("#/lien"); return setTimeout(() => runExtraction(url), 50); }
+  state.returnTo = "";
+  openWithProgress(url, "");
+}
+/** Bouton « Coller » : lit le presse-papiers (photo d'abord, sinon texte). */
+async function pasteFromClipboard() {
+  try {
+    if (navigator.clipboard?.read) {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        const type = it.types.find((t) => t.startsWith("image/"));
+        if (type) { analyzePastedPhoto(new File([await it.getType(type)], "photo-collee." + (type.split("/")[1] || "png"), { type })); return; }
+      }
+    }
+    const text = (await navigator.clipboard?.readText?.()) || "";
+    const m = RECIPE_URL.exec(text);
+    if (m) return openPastedLink(m[1]);
+    if (text.trim()) { const q = $("#q"); if (q) q.value = text.trim().slice(0, 80); runSearch(text.trim().slice(0, 80)); return; }
+    toast("Le presse-papiers est vide : copiez une photo ou un lien de recette.");
+  } catch {
+    toast("Touchez le champ de recherche, puis appui long › Coller.");
+  }
+}
+// Photo collée n'importe où sur l'accueil ou l'onglet Analyser (hors champ de saisie)
+document.addEventListener("paste", (e) => {
+  if (e.target.closest?.("input, textarea, [contenteditable]")) return;
+  if (!/^(#\/?|#\/lien)?$/.test(location.hash)) return;
+  if (handlePaste(e.clipboardData)) e.preventDefault();
+});
+
 /* ════════════ Écran d'attente (Explorer, relecture d'une photo) ════════════ */
 /* Une simple barre de progression par-dessus l'écran : pas de journal technique pour l'utilisateur. */
 function progressOverlay(title, subtitle = "") {
@@ -2538,17 +2592,20 @@ function renderSearchPanel() {
   const S = state.search;
   const input = h("input", {
     class: "input", id: "q", type: "search", enterkeyhint: "search", autocomplete: "off",
-    placeholder: "Ex. gratin, tarte aux pommes…", value: S.q, "aria-label": "Recette à chercher",
+    placeholder: "Plat, ingrédient ou lien", value: S.q, "aria-label": "Recette à chercher",
+    onpaste: (e) => { if (handlePaste(e.clipboardData)) e.preventDefault(); }, // photo ou lien collé : analysé directement
   });
   const form = h("form", { onsubmit: (e) => { e.preventDefault(); runSearch(input.value); }, novalidate: true, role: "search" },
     h("div", { class: "url-row" },
       input,
+      h("button", { class: "btn paste-btn", type: "button", "aria-label": "Coller une photo ou un lien de recette", title: "Coller", onclick: pasteFromClipboard }, icon("paste")),
       h("button", { class: "btn search-btn", type: "submit", "aria-label": "Chercher", disabled: S.loading && !S.results.length },
         S.loading && !S.results.length ? h("span", { class: "spinner", "aria-hidden": "true" }) : icon("search")),
     ),
   );
 
   const parts = [form];
+  if (!S.q && !S.results.length) parts.push(h("p", { class: "hint paste-hint" }, "Astuce : collez un lien ou une photo de recette avec le bouton 📋, elle s'ouvre directement."));
   if (S.mood) {
     parts.push(h("div", { class: "faim-banner" },
       h("div", {}, h("strong", {}, "Donne-moi faim"), h("small", {}, faimSummary(S.mood))),
