@@ -93,7 +93,7 @@ struct WebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "letuscook")
         // Version App Store : clé du relais (remplace le code d'accès) et aucune fonction IA
         config.userContentController.addUserScript(WKUserScript(
-            source: "window.LUC_APP = Object.freeze({ key: \"\(relayAppKey)\", noAI: true, store: true, appleAI: \"\(AppleAI.status)\", aiPairing: true });"
+            source: "window.LUC_APP = Object.freeze({ key: \"\(relayAppKey)\", noAI: true, store: true, appleAI: \"\(AppleAI.status)\", aiPairing: true, pasteImage: true });"
                 + (PushBridge.token.map { "window.LUC_PUSH = { token: \"\($0)\", env: \"\(PushBridge.env)\" };" } ?? ""),
             injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
@@ -182,6 +182,17 @@ final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
                 let json = String(data: data, encoding: .utf8) ?? "{\"ok\":false}"
                 self?.web?.evaluateJavaScript("window.LUC_appleAIDone && window.LUC_appleAIDone(\"\(id)\", \(json)); void 0", completionHandler: nil)
             }
+        case "paste-image":  // photo du presse-papiers (copiée depuis Notes, Photos, Messages…) → page, en JPEG base64
+            var b64 = ""
+            if let image = UIPasteboard.general.image {
+                let maxSide: CGFloat = 1600
+                let scale = min(1, maxSide / max(image.size.width, image.size.height))
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+                b64 = resized.jpegData(compressionQuality: 0.85)?.base64EncodedString() ?? ""
+            }
+            let arg = b64.isEmpty ? "null" : "\"\(b64)\""
+            web?.evaluateJavaScript("window.LUC_pasteImage && window.LUC_pasteImage(\(arg), \"image/jpeg\"); void 0", completionHandler: nil)
         case "apple-ai-status":
             web?.evaluateJavaScript("window.LUC_appleAIStatus && window.LUC_appleAIStatus(\"\(AppleAI.status)\")")
         default:

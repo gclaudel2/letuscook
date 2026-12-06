@@ -1,6 +1,10 @@
 package com.letusgeek.letuscook
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
@@ -34,7 +38,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import org.json.JSONObject
 import java.io.File
 
@@ -233,6 +240,7 @@ class MainActivity : ComponentActivity() {
             .put("appleAI", LocalAI.lastKnownStatus(this))
             .put("aiMaxChars", LocalAI.MAX_CHARS)
             .put("aiPairing", true)
+            .put("pasteImage", true)
         return """
             window.webkit = { messageHandlers: { letuscook: { postMessage: function (m) { LetUsCookAndroid.post(JSON.stringify(m)); } } } };
             window.LUC_APP = Object.freeze($app);
@@ -375,10 +383,35 @@ class MainActivity : ComponentActivity() {
                     web.evaluateJavascript("window.LUC_appleAIDone && window.LUC_appleAIDone(\"$id\", $result); void 0", null)
                 }
             }
+            "paste-image" -> {   // photo du presse-papiers → page, en JPEG base64
+                val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
+                var uri: Uri? = null
+                if (clip != null) for (i in 0 until clip.itemCount) {
+                    val u = clip.getItemAt(i).uri ?: continue
+                    if ((contentResolver.getType(u) ?: "").startsWith("image/")) { uri = u; break }
+                }
+                lifecycleScope.launch {
+                    val b64 = withContext(Dispatchers.IO) { uri?.let { pastedJpeg(it) } }
+                    val arg = if (b64.isNullOrEmpty()) "null" else "\"$b64\""
+                    web.evaluateJavascript("window.LUC_pasteImage && window.LUC_pasteImage($arg, \"image/jpeg\"); void 0", null)
+                }
+            }
             "apple-ai-status" -> lifecycleScope.launch { LocalAI.refresh(applicationContext); pushAIStatus() }
             "push-enable" -> Unit   // notifications des carnets partagés : pas encore sur Android (la page se synchronise toute seule)
         }
     }
+
+    /** Image du presse-papiers, réduite à 1 600 px, en JPEG base64 (sans retour à la ligne). */
+    private fun pastedJpeg(uri: Uri): String? = try {
+        val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        bmp?.let {
+            val scale = minOf(1f, 1600f / maxOf(it.width, it.height))
+            val img = if (scale < 1f) Bitmap.createScaledBitmap(it, (it.width * scale).toInt(), (it.height * scale).toInt(), true) else it
+            val out = ByteArrayOutputStream()
+            img.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }
+    } catch (_: Exception) { null }
 
     companion object {
         const val APP_URL = "https://gclaudel2.github.io/letuscook/"
