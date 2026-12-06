@@ -1412,15 +1412,15 @@
     { id: "750g", name: "750g", host: "www.750g.com", urls: ["https://www.750g.com/recherche/?q={q}"], recipe: "^/[\\w-]+-r\\d+\\.htm$" },
     { id: "jdf", name: "Journal des Femmes", host: "cuisine.journaldesfemmes.fr", urls: ["https://cuisine.journaldesfemmes.fr/recette-{slug}", "https://cuisine.journaldesfemmes.fr/s/?f_libelle={q}"], recipe: "^/recette/\\d+-[\\w-]+$" },
     { id: "cuisineaz", name: "Cuisine AZ", host: "www.cuisineaz.com", urls: ["https://www.cuisineaz.com/recettes/recherche_terme.aspx?recherche={q}"], recipe: "^/recettes/[\\w-]+-\\d+\\.aspx$" },
-    { id: "ricardo", name: "Ricardo", host: "www.ricardocuisine.com", urls: ["https://www.ricardocuisine.com/recherche?searchValue={q}"], recipe: "^/recettes/\\d+-[\\w-]+$" },
+    { id: "ricardo", name: "Ricardo", host: "www.ricardocuisine.com", urls: ["https://www.ricardocuisine.com/recherche?searchValue={q}", "https://www.ricardocuisine.com/recettes/ingredients/{slug}"], recipe: "^/recettes/\\d+-[\\w-]+$" },
     { id: "papilles", name: "Papilles et Pupilles", host: "www.papillesetpupilles.fr", urls: ["https://www.papillesetpupilles.fr/?s={q}"], recipe: "^/\\d{4}/\\d{2}/[\\w-]+\\.html/?$" },
     { id: "chefsimon", name: "Chef Simon", host: "chefsimon.com", urls: ["https://chefsimon.com/recettes/search?search_string={q}"], recipe: "^/gourmets/[\\w-]+/recettes/[\\w-]+$" },
     { id: "herve", name: "Hervé Cuisine", host: "www.hervecuisine.com", urls: ["https://www.hervecuisine.com/?s={q}"] },
     { id: "ietflp", name: "Il était une fois la pâtisserie", host: "www.iletaitunefoislapatisserie.com", urls: ["https://www.iletaitunefoislapatisserie.com/?s={q}"] },
-    { id: "ptitchef", name: "Ptitchef", host: "www.ptitchef.com", urls: ["https://www.ptitchef.com/index.php?obj=front&action=recherche&q={q}"], recipe: "^/recettes/[\\w-]+/[\\w-]+-fid-\\d+$" },
+    { id: "ptitchef", name: "Ptitchef", host: "www.ptitchef.com", urls: ["https://www.ptitchef.com/index.php?obj=feed&action=list&q={q}"], recipe: "^/recettes/[\\w-]+/[\\w-]+-fid-\\d+$" },
   ];
   // Les sites ajoutés dans une nouvelle version rejoignent aussi les listes déjà personnalisées
-  const SITES_VERSION = 5;
+  const SITES_VERSION = 6;
   // Retirés : Michelin (remplacé par l'index), Madame Figaro (bloque les lectures automatiques),
   // Cuisine et Vins de France (erreur 526 : refuse les connexions du relais)
   // Elle à table (recherche faite uniquement dans le navigateur, rien de lisible) et L'Atelier des Chefs (bloque le relais) : déc. 2026
