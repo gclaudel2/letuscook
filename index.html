@@ -989,14 +989,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.46.2"></script>
-<script src="extracteur.js?v=2.46.2"></script>
+<script src="config.js?v=2.47.0"></script>
+<script src="extracteur.js?v=2.47.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.46.2";
+const APP_VERSION = "2.47.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -3996,6 +3996,32 @@ function pairingFor(recipe) {
   return { id, isDessert, wines, noAlcohol: NO_ALCOHOL[color], hasSide, sides: sides || generic };
 }
 
+/** Profil du plat pour l'IA du téléphone : ce qui compte en accord mets-vins (petit modèle : on lui mâche le travail). */
+function dishProfile(recipe, rules) {
+  const t = fold(recipe.title);
+  const ings = (recipe.ingredients || []).map((i) => fold(typeof i === "string" ? i : i.name || i.raw)).join(" ; ");
+  const steps = (recipe.steps || []).map((x) => fold(x.text || x)).join(" ");
+  const all = `${t} ; ${ings} ; ${steps}`;
+  const pick = (pairs) => pairs.filter(([re]) => re.test(all)).map(([, label]) => label);
+  const cooking = pick([[/mijot|braise|daube|cocotte|3 h|2 h|longue cuisson/, "cuisson longue, mijotée"], [/grill|plancha|barbecue|snack/, "grillé"],
+    [/roti|four|enfourn/, "rôti ou au four"], [/frit|friture|beignet|pane/, "frit ou pané"], [/vapeur|poch/, "vapeur ou poché"], [/cru|tartare|carpaccio|ceviche/, "cru"]]);
+  const sauce = pick([[/vin rouge/, "sauce au vin rouge"], [/vin blanc/, "au vin blanc"], [/creme|beurre|fromage|gratin/, "riche (crème, beurre ou fromage)"],
+    [/tomate/, "tomate"], [/citron|vinaigre|agrume/, "acidulé"], [/soja|teriyaki|miso/, "soja, umami"], [/lait de coco|curry|piment|epice|gingembre|harissa/, "épicé"],
+    [/miel|sucre|caramel|sirop/, "notes sucrées"], [/champignon|truffe|cepe|morille/, "champignons, sous-bois"], [/herbe|thym|romarin|basilic/, "herbes aromatiques"]]);
+  const region = pick([[/provenc|nicois|pistou|ratatouille/, "Provence"], [/bourguign|bourgogne/, "Bourgogne"], [/alsac|choucroute|baeckeoffe/, "Alsace"],
+    [/basque|piperade|espelette/, "Pays basque"], [/normand|camembert|cidre/, "Normandie"], [/savoy|savoie|tartiflette|raclette|reblochon/, "Savoie"],
+    [/lyonnais|quenelle/, "Lyon"], [/breton|bretagne|sarrasin/, "Bretagne"], [/cassoulet|toulous|perigourd|sarlad|confit/, "Sud-Ouest"],
+    [/italien|risotto|pasta|parmesan|pesto/, "Italie"], [/tajine|couscous|marocain|ras el hanout/, "Maghreb"], [/thai|wok|asiat|japon|chinois|coreen/, "Asie"]]);
+  const lines = [
+    `PROFIL DU PLAT (analyse de l'app) : famille « ${rules.id.replace(/-/g, " ")} »${rules.isDessert ? ", dessert" : ""}.`,
+    cooking.length ? `Cuisson : ${cooking.join(", ")}.` : "",
+    sauce.length ? `Saveurs : ${sauce.join(", ")}.` : "",
+    region.length ? `Origine : ${region.join(", ")} (privilégier les vins de cette région).` : "",
+    `Pistes classiques à confirmer, préciser ou améliorer : ${rules.wines.map((w) => (Array.isArray(w) ? `${w[0]} (${w[1]})` : w.type)).join(" ; ")}.`,
+    "Conseils attendus : des vins précis et adaptés à CE plat (intensité, gras, acidité, épices, sucre), pas des réponses passe-partout ; varier couleurs et régions quand c'est pertinent.",
+  ];
+  return lines.filter(Boolean).join("\n");
+}
 const pairingCache = new Map(); // conseils de l'IA du téléphone, par recette (le temps de la session)
 function openPairing(recipe) {
   const close = () => dlg.close();
@@ -4034,7 +4060,7 @@ function openPairing(recipe) {
   const key = `${recipe.id || ""}|${recipe.title}|${(recipe.ingredients || []).length}`;
   if (pairingCache.has(key)) { draw(pairingCache.get(key), `Conseils de l'${LOCAL_AI}`); return; }
   body.replaceChildren(h("div", { class: "pair-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), `L'${LOCAL_AI} prépare ses conseils…`));
-  ZBC.localPairing(recipe).then((ai) => {
+  ZBC.localPairing(recipe, dishProfile(recipe, rules)).then((ai) => {
     const p = { wines: ai.wines.slice(0, 3), noAlcohol: ai.noAlcohol || rules.noAlcohol, sides: ai.hasSide ? [] : (ai.sides || []).slice(0, 4) };
     if (rules.isDessert) p.sides = [];
     pairingCache.set(key, p);

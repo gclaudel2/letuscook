@@ -79,10 +79,12 @@
    * → { wines: [{ type, names, why }], noAlcohol, hasSide, sides: [] } ; lève une erreur sinon (la page se rabat sur les règles).
    */
   const localPairingReady = () => appleAvailable() && !!(APP && APP.aiPairing);
-  function localPairing(recipe, timeout = 45000) {
+  function localPairing(recipe, brief = "", timeout = 45000) {
     if (!localPairingReady()) return Promise.reject(new ExtractError("UNAVAILABLE", "IA du téléphone indisponible."));
     const ings = (recipe.ingredients || []).map((i) => (typeof i === "string" ? i : i.raw || i.name || "")).filter(Boolean).slice(0, 30);
-    const steps = (recipe.steps || []).map((x) => String((x && x.text) || x || "")).join(" ").slice(0, 1500);
+    // l'app ne transmet au modèle que ~1 500 caractères de « préparation » : le profil du plat passe en premier
+    const b = String(brief || "").slice(0, 900);
+    const steps = `${b ? `${b}\nPRÉPARATION : ` : ""}${(recipe.steps || []).map((x) => String((x && x.text) || x || "")).join(" ")}`.slice(0, 1480);
     const id = Math.random().toString(36).slice(2);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { appleWaiting.delete(id); reject(new ExtractError("LLM_TIMEOUT", `L'${LOCAL_AI} met trop de temps.`)); }, timeout);
