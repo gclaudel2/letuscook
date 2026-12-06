@@ -1241,7 +1241,47 @@
   const PROVIDER_NAMES = { gemini: "Gemini", mistral: "Mistral", anthropic: "Claude", openai: "ChatGPT", apple: `l'${LOCAL_AI}` };
 
   /** onProgress(message, état) est appelé à chaque étape (journal affiché dans l'appli). */
+  /*
+   * Découpage des étapes : certains sites (et certaines lectures de photo) donnent toute la préparation en un bloc.
+   * Let Us Cook veut des étapes courtes, à suivre une par une : on coupe sur les retours à la ligne et les numéros
+   * (« 1. … 2. … », « Étape 2 »), puis les blocs encore longs en groupes de phrases (≈ 1 ou 2 actions chacun).
+   */
+  const STEP_MAX = 230;
+  function splitSteps(steps) {
+    if (!Array.isArray(steps)) return steps;
+    const out = [];
+    for (const st of steps) {
+      const text = String((st && st.text) || st || "").trim();
+      if (!text) continue;
+      const keep = (t) => out.push({ ...(typeof st === "object" ? st : {}), text: t.charAt(0).toUpperCase() + t.slice(1) });
+      // 1. coupures explicites : lignes, puces, numéros d'étape
+      let parts = text.split(/\s*\n+\s*/)
+        .flatMap((t) => t.split(/\s+(?=(?:[ÉE]tape\s*\d{1,2}\s*[:.)-]|\d{1,2}\s*[.)]\s+[A-ZÀ-Ý]|[•●▪]\s*))/i))
+        .map((t) => t.replace(/^(?:[ÉE]tape\s*\d{1,2}\s*[:.)-]\s*|\d{1,2}\s*[.)]\s+|[•●▪-]\s*)/i, "").trim())
+        .filter((t) => t.length >= 3);
+      if (!parts.length) parts = [text];
+      // 2. blocs trop longs : groupes de phrases (on ne coupe pas « th. 6 », « env. 10 min »…)
+      for (const part of parts) {
+        if (part.length <= STEP_MAX) { keep(part); continue; }
+        const sentences = part.split(/(?<=[.!?…])\s+(?=[A-ZÀ-Ý«"])/).map((x) => x.trim()).filter(Boolean);
+        if (sentences.length < 2) { keep(part); continue; }
+        let cur = "";
+        for (const sen of sentences) {
+          if (cur && (cur + " " + sen).length > STEP_MAX * 0.65) { keep(cur); cur = sen; }
+          else cur = cur ? `${cur} ${sen}` : sen;
+        }
+        if (cur) keep(cur);
+      }
+    }
+    return out.length ? out : steps;
+  }
+
   async function extractRecipe(input, onProgress = () => {}, opts = {}) {
+    const r = await extractRecipeRaw(input, onProgress, opts);
+    if (r && r.recipe && Array.isArray(r.recipe.steps)) r.recipe.steps = splitSteps(r.recipe.steps);
+    return r;
+  }
+  async function extractRecipeRaw(input, onProgress = () => {}, opts = {}) {
     const mode = analysisModes().includes(opts.ai) ? opts.ai : analysisMode();
     const t0 = performance.now();
     const log = (message, status = "info") => {
@@ -1994,7 +2034,7 @@
   window.ZBC = {
     CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
     AI_PASS, aiPass,
-    analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe,
+    analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps,
     get APPLE_AI() { return appleAvailable(); },
     get APPLE_AI_STATUS() { return appleStatus; },
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },

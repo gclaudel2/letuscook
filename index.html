@@ -284,6 +284,17 @@
   .book-chip[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .book-chip[aria-selected="true"] small { color: inherit; opacity: .8; }
   .book-chip.add { border-style: dashed; color: var(--muted); }
+  .folder-chips { padding-top: 0; }
+  .folder-chip { height: 34px; padding: 0 12px; font-size: 14px; background: transparent; }
+  .folder-chip svg { width: 15px; height: 15px; }
+  .folder-chip[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); border-color: var(--accent); color: var(--ink); }
+  .folder-tools { display: flex; gap: 14px; margin: -4px 2px 8px; }
+  .folder-tools .link-btn { font-size: 13.5px; }
+  .r-folder { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 14px; }
+  .r-folder svg { width: 15px; height: 15px; }
+  .edit-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .share-opt.current { border-color: var(--accent); }
+  .po-spin { color: var(--accent); width: 34px; height: 34px; }
   .new-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger, #e5534b); margin-left: 2px; }
   .card { position: relative; }
   .new-badge { position: absolute; top: 8px; left: 8px; z-index: 1; background: var(--danger, #e5534b); color: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
@@ -331,6 +342,13 @@
   .share-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .share-opt { width: 100%; justify-content: flex-start; gap: 12px; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
+  .progress-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .po-box { width: min(100%, 380px); padding: 26px 22px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 20px 50px -20px rgb(0 0 0 / .6); }
+  .po-box h2 { margin: 12px 0 6px; font: var(--head-w) 22px/1.25 var(--head); }
+  .po-sub { margin: 0 0 16px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  .po-box .progress { display: block; height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; }
+  .po-box .progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
+  .po-spin { margin: 0 auto; }
   .edit-recipe { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 6px; color: var(--accent); font-weight: 650; font-size: 15px; }
   .edit-recipe svg { width: 16px; height: 16px; }
   @media (max-width: 430px) { .bl-word { display: none; } }
@@ -956,14 +974,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.41.0"></script>
-<script src="extracteur.js?v=2.41.0"></script>
+<script src="config.js?v=2.42.0"></script>
+<script src="extracteur.js?v=2.42.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.41.0";
+const APP_VERSION = "2.42.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1023,6 +1041,7 @@ const ICONS = {
   star: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
   hand: "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0",
   volume: "M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14",
@@ -2393,6 +2412,43 @@ const photosOf = async (files) => (await Promise.all([...files].slice(0, 4).map(
 /** Photo(s) d'une recette → lecture du texte sur l'iPhone → recette pas à pas (aperçu, puis carnet). */
 
 
+/** Photos → recette (sans toucher à l'écran). `log(message, état)` reçoit le déroulé. Lève une erreur si rien n'est reconnu. */
+async function photosToRecipe(files, mode, log = () => {}) {
+  if (mode === "gemini") {
+    const recipe = await ZBC.photosToRecipeAI(files, log);
+    const warnings = ["Lue par l'IA sur la photo : vérifiez les quantités avant de cuisiner."];
+    return { recipe, warnings, text: "" };
+  }
+  const { text, lines } = await ZBC.readPhotos(files, log);
+  let recipe = null;
+  if (mode === "apple" && normSpaceUI(text).length >= 40) { // l'IA du téléphone remet en forme le texte lu (et corrige les fautes de lecture)
+    log(`Mise en forme par l'${LOCAL_AI} (5 à 30 s)…`, "run");
+    try {
+      const raw = await ZBC.appleRecipeFrom(text, "", "photo");
+      const ai = raw && raw.found !== false ? ZBC.aiToRecipe(raw, undefined, { siteName: "Photo" }) : null;
+      if (ai && ai.ingredients.length && ai.steps.length) { recipe = ai; recipe.extractedVia = "photo-apple"; recipe.aiProvider = "apple"; log(`Recette mise en forme par l'${LOCAL_AI}`, "ok"); }
+      else log(`L'${LOCAL_AI} n'a pas reconnu la recette : découpage automatique`, "warn");
+    } catch (err) { log(err.message, "warn"); }
+  }
+  if (!recipe) recipe = ZBC.recipeFromText(text, { lines });
+  if (!recipe) {
+    log("Pas de recette reconnue dans le texte lu", "error");
+    const e = new Error(normSpaceUI(text).length < 40
+      ? "Presque aucun texte lu : reprenez la photo plus nette, bien de face, avec plus de lumière."
+      : "Le texte a été lu, mais je n'y reconnais pas de recette (ingrédients avec quantités, étapes).");
+    e.ocrText = text;
+    throw e;
+  }
+  log(`Recette découpée : ${recipe.ingredients.length} ingrédient${recipe.ingredients.length > 1 ? "s" : ""}, ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`, recipe.ingredients.length && recipe.steps.length ? "ok" : "warn");
+  return { recipe, warnings: ["Lue automatiquement sur la photo : vérifiez les quantités avant de cuisiner."], text };
+}
+const finishPhotoRecipe = (recipe, warnings) => {
+  if (ZBC.splitSteps) recipe.steps = ZBC.splitSteps(recipe.steps);
+  if (!recipe.ingredients.length) warnings.unshift("Aucun ingrédient reconnu.");
+  if (!recipe.steps.length) warnings.unshift("Aucune étape reconnue.");
+  return warnings;
+};
+
 async function runPhotoExtraction(files, forceMode) {
   if (state.loading) return;
   if (typeof ZBC.readPhotos !== "function" || typeof ZBC.photosToRecipeAI !== "function") { // ancien moteur encore en cache
@@ -2402,56 +2458,49 @@ async function runPhotoExtraction(files, forceMode) {
   const mode = forceMode || ZBC.analysisMode(); // none, apple ou gemini
   Object.assign(state, { loading: true, loadingPhoto: true, log: [], lastError: "", ocrText: "", lastPhotos: files, lastPhotoMode: mode, lastUrlMode: null });
   renderHome();
-  if (mode === "gemini") {
-    try {
-      const recipe = await ZBC.photosToRecipeAI(files, pushLog);
-      recipe.image = await photoThumb(files[0]);
-    recipe.photos = await photosOf(files);
-      const warnings = ["Lue par l'IA sur la photo : vérifiez les quantités avant de cuisiner."];
-      if (!recipe.ingredients.length) warnings.unshift("Aucun ingrédient reconnu.");
-      if (!recipe.steps.length) warnings.unshift("Aucune étape reconnue.");
-      Object.assign(state, { preview: recipe, previewWarnings: warnings, loading: false, loadingPhoto: false, lastPhotos: null });
-      store.del("zbc.progress.apercu");
-      go("#/apercu");
-    } catch (err) {
-      Object.assign(state, { loading: false, loadingPhoto: false, lastError: err.message || "La lecture de la photo par l'IA a échoué." });
-      renderHome();
-      }
-    return;
-  }
   try {
-    const { text, lines } = await ZBC.readPhotos(files, pushLog);
+    const { recipe, warnings, text } = await photosToRecipe(files, mode, pushLog);
     state.ocrText = text;
-    let recipe = null;
-    if (mode === "apple" && normSpaceUI(text).length >= 40) { // l'IA de l'iPhone remet en forme le texte lu (et corrige les fautes de lecture)
-      pushLog(`Mise en forme par l'${LOCAL_AI} (5 à 30 s)…`, "run");
-      try {
-        const raw = await ZBC.appleRecipeFrom(text, "", "photo");
-        const ai = raw && raw.found !== false ? ZBC.aiToRecipe(raw, undefined, { siteName: "Photo" }) : null;
-        if (ai && ai.ingredients.length && ai.steps.length) { recipe = ai; recipe.extractedVia = "photo-apple"; recipe.aiProvider = "apple"; pushLog(`Recette mise en forme par l'${LOCAL_AI}`, "ok"); }
-        else pushLog(`L'${LOCAL_AI} n'a pas reconnu la recette : découpage automatique`, "warn");
-      } catch (err) { pushLog(err.message, "warn"); }
-    }
-    if (!recipe) recipe = ZBC.recipeFromText(text, { lines });
-    if (!recipe) {
-      pushLog("Pas de recette reconnue dans le texte lu", "error");
-      throw new Error(normSpaceUI(text).length < 40
-        ? "Presque aucun texte lu : reprenez la photo plus nette, bien de face, avec plus de lumière."
-        : "Le texte a été lu, mais je n'y reconnais pas de recette (ingrédients avec quantités, étapes).");
-    }
     recipe.image = await photoThumb(files[0]);
     recipe.photos = await photosOf(files);
-    pushLog(`Recette découpée : ${recipe.ingredients.length} ingrédient${recipe.ingredients.length > 1 ? "s" : ""}, ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`, recipe.ingredients.length && recipe.steps.length ? "ok" : "warn");
-    const warnings = ["Lue automatiquement sur la photo : vérifiez les quantités avant de cuisiner."];
-    if (!recipe.ingredients.length) warnings.unshift("Aucun ingrédient reconnu.");
-    if (!recipe.steps.length) warnings.unshift("Aucune étape reconnue.");
-    Object.assign(state, { preview: recipe, previewWarnings: warnings, loading: false, loadingPhoto: false, lastPhotos: null });
+    const w = finishPhotoRecipe(recipe, warnings);
+    Object.assign(state, { preview: recipe, previewWarnings: w, loading: false, loadingPhoto: false, lastPhotos: null });
     store.del("zbc.progress.apercu");
     go("#/apercu");
   } catch (err) {
-    Object.assign(state, { loading: false, loadingPhoto: false, lastError: err.message || "La lecture de la photo a échoué." });
+    Object.assign(state, { loading: false, loadingPhoto: false, ocrText: err.ocrText || state.ocrText, lastError: err.message || "La lecture de la photo a échoué." });
     renderHome();
   }
+}
+
+/* ════════════ Écran d'attente (Explorer, relecture d'une photo) ════════════ */
+/* Une simple barre de progression par-dessus l'écran : pas de journal technique pour l'utilisateur. */
+function progressOverlay(title, subtitle = "") {
+  const bar = h("span", { style: "width:6%" });
+  const msg = h("p", { class: "po-sub" }, subtitle);
+  const box = h("div", { class: "po-box", role: "progressbar", "aria-label": title, "aria-valuemin": "0", "aria-valuemax": "100" },
+    h("div", { class: "spinner po-spin", "aria-hidden": "true" }),
+    h("h2", {}, title), msg,
+    h("span", { class: "progress" }, bar));
+  const el = h("div", { class: "progress-overlay" }, box);
+  document.body.append(el);
+  ScrollLock.lock();
+  let p = 6;
+  const set = (v) => { p = Math.max(p, Math.min(96, v)); bar.style.width = `${p}%`; box.setAttribute("aria-valuenow", String(Math.round(p))); };
+  const creep = setInterval(() => set(p + (96 - p) * 0.06), 500); // avance doucement même sans nouvelle
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; clearInterval(creep); el.remove(); ScrollLock.unlock(); };
+  return {
+    step: () => set(p + (96 - p) * 0.25),
+    done: async () => { set(100); bar.style.width = "100%"; await new Promise((r) => setTimeout(r, 250)); close(); },
+    fail: (message, actions = [], heading = "Recette non disponible") => {
+      clearInterval(creep);
+      box.replaceChildren(h("h2", {}, heading), h("p", { class: "po-sub" }, message),
+        ...actions.map(([label, fn, primary]) => h("button", { type: "button", class: `btn${primary ? " primary" : ""}`, style: "width:100%;margin-top:10px", onclick: () => { close(); fn?.(); } }, label)),
+        h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: close }, "Fermer"));
+    },
+    close,
+  };
 }
 const normSpaceUI = (t) => String(t || "").replace(/\s+/g, " ").trim();
 
@@ -2763,9 +2812,28 @@ function openResult(res) {
     if (people && res.recipe.servings) store.set("zbc.progress.apercu", { servings: people }); // « pour combien de personnes ? »
     return go("#/apercu");
   }
-  // Sinon : extraction complète (avec l'IA si besoin), journal visible dans l'onglet Lien
-  go("#/lien");
-  runExtraction(res.url);
+  // Sinon : extraction complète (avec l'IA si besoin), derrière une simple barre de progression
+  openWithProgress(res.url, res.title);
+}
+
+async function openWithProgress(url, title) {
+  if (state.loading) return;
+  state.loading = true;
+  const ov = progressOverlay("Préparation de la recette…", title || "");
+  try {
+    const { recipe, warnings } = await ZBC.extractRecipe(url, () => ov.step(), { ai: ZBC.analysisMode() });
+    state.preview = recipe;
+    state.previewWarnings = warnings;
+    store.del("zbc.progress.apercu");
+    state.loading = false;
+    await ov.done();
+    go("#/apercu");
+  } catch (err) {
+    state.loading = false;
+    ov.fail(err.message || "La recette n'a pas pu être lue.", [
+      ["Ouvrir la page d'origine", () => window.open(url, "_blank", "noopener")],
+    ]);
+  }
 }
 
 
@@ -3072,20 +3140,39 @@ function renderCarnet() {
         ? "Enregistrez une recette dans ce carnet ou déplacez-en une : elle apparaîtra chez tous les membres."
         : "Extrayez une recette puis touchez « Enregistrer » : elle restera disponible, même sans réseau."));
   }
-  const match = (r, ql) => `${r.title} ${r.siteName || ""} ${r.ingredients.map((i) => i.name).join(" ")} ${r.my?.text || ""}`.toLowerCase().includes(ql);
+  const folders = foldersOf(cur);
+  let sel = store.get(folderSelKey(cur), "");
+  if (sel && !folders.includes(sel)) sel = "";
+  const inFolder = sel ? inBook.filter((r) => r.folder === sel) : inBook;
+  const folderRow = h("div", { class: "book-chips folder-chips", role: "tablist", "aria-label": "Dossiers" },
+    h("button", { type: "button", class: "book-chip folder-chip", role: "tab", "aria-selected": String(!sel), onclick: () => { store.del(folderSelKey(cur)); renderHome(); } },
+      h("span", {}, "Toutes"), h("small", {}, String(inBook.length))),
+    ...folders.map((f) => h("button", { type: "button", class: "book-chip folder-chip", role: "tab", "aria-selected": String(sel === f), onclick: () => { store.set(folderSelKey(cur), f); renderHome(); } },
+      icon("folder"), h("span", {}, f), h("small", {}, String(inBook.filter((r) => r.folder === f).length)))),
+    h("button", { type: "button", class: "book-chip folder-chip add", "aria-label": "Nouveau dossier", onclick: () => {
+      const n = addFolder(cur, prompt("Nom du nouveau dossier (ex. Desserts, Recettes de Mamie) :") || "");
+      if (!n) return;
+      store.set(folderSelKey(cur), n); renderHome();
+      toast("Dossier créé : classez-y une recette avec le bouton « Classer » de sa fiche.");
+    } }, icon("plus"), h("span", {}, "Dossier")));
+  const folderTools = sel && h("div", { class: "folder-tools" },
+    h("button", { type: "button", class: "link-btn", onclick: () => renameFolder(cur, sel) }, "Renommer le dossier"),
+    h("button", { type: "button", class: "link-btn", onclick: () => removeFolder(cur, sel) }, "Supprimer le dossier"));
+  const match = (r, ql) => `${r.title} ${r.siteName || ""} ${r.folder || ""} ${r.ingredients.map((i) => i.name).join(" ")} ${r.my?.text || ""}`.toLowerCase().includes(ql);
   const q = state.query.trim().toLowerCase();
-  const list = q ? inBook.filter((r) => match(r, q)) : inBook;
+  const list = q ? inFolder.filter((r) => match(r, q)) : inFolder;
   const cards = h("div", { class: "cards" }, list.map(recipeCard));
   const search = inBook.length > 4 && h("input", {
     class: "input search", type: "search", placeholder: "Rechercher (titre, ingrédient…)", value: state.query, "aria-label": "Rechercher",
     oninput: (e) => {
       state.query = e.target.value;
       const ql = state.query.trim().toLowerCase();
-      const filtered = ql ? inBook.filter((r) => match(r, ql)) : inBook;
+      const filtered = ql ? inFolder.filter((r) => match(r, ql)) : inFolder;
       cards.replaceChildren(...(filtered.length ? filtered.map(recipeCard) : [h("p", { class: "empty" }, "Aucune recette ne correspond.")]));
     },
   });
-  return h("section", { "aria-label": "Mes recettes" }, ...head, search, list.length ? cards : h("p", { class: "empty" }, "Aucune recette ne correspond."));
+  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search,
+    list.length ? cards : h("p", { class: "empty" }, sel && !q ? `Le dossier « ${sel} » est vide : ouvrez une recette et touchez « Classer ».` : "Aucune recette ne correspond."));
 }
 
 /** Vignette : l'initiale s'affiche tant que la photo charge ; la photo la remplace dès qu'elle est prête. */
@@ -3771,6 +3858,114 @@ function openPhotoViewer(srcs, start = 0) {
   dlg.showModal();
 }
 
+/* ════════════ Relire la photo d'une recette (autre analyse) ════════════ */
+function reanalyzePhotos(recipe, saved) {
+  const modes = ZBC.analysisModes();
+  let mode = ZBC.analysisMode();
+  const box = h("div", { class: "analysis-choice", role: "radiogroup", "aria-label": "Lecture" });
+  const draw = () => box.replaceChildren(...modes.map((m) => h("button", {
+    type: "button", class: "an-opt", role: "radio", "aria-checked": String(m === mode), onclick: () => { mode = m; draw(); },
+  }, h("span", { class: "an-dot", "aria-hidden": "true" }), h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]), h("span", {}, ANALYSIS_DESC[m])))));
+  draw();
+  const close = () => dlg.close();
+  const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "ra-title" },
+    h("h2", { id: "ra-title", tabindex: "-1" }, "Relire la photo"),
+    h("p", { class: "hint", style: "margin-top:4px" }, "La recette est relue à partir de la photo d'origine. Vos notes sont gardées, et vous pourrez revenir à la version actuelle."),
+    box,
+    h("button", { type: "button", class: "btn primary", style: "width:100%;margin-top:16px", onclick: () => { close(); runReanalysis(recipe, saved, mode); } }, icon("refresh"), "Relire la recette"),
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#ra-title", dlg)?.focus?.();
+}
+
+async function runReanalysis(recipe, saved, mode) {
+  if (state.loading) return;
+  state.loading = true;
+  const ov = progressOverlay("Lecture de la photo…", `Avec : ${ANALYSIS_LABEL[mode]}`);
+  try {
+    const files = await Promise.all(recipe.photos.map(async (u, i) => new File([await (await fetch(u)).blob()], `photo-${i + 1}.jpg`, { type: "image/jpeg" })));
+    const { recipe: fresh, warnings } = await photosToRecipe(files, mode, () => ov.step());
+    finishPhotoRecipe(fresh, warnings);
+    if (saved && !recipe.original) recipe.original = JSON.parse(JSON.stringify(editFields(recipe)));
+    Object.assign(recipe, {
+      title: fresh.title && !/^(recette|photo)$/i.test(fresh.title) ? fresh.title : recipe.title,
+      ingredients: fresh.ingredients, steps: fresh.steps,
+      servings: fresh.servings ?? recipe.servings, prepTimeMin: fresh.prepTimeMin ?? recipe.prepTimeMin,
+      cookTimeMin: fresh.cookTimeMin ?? recipe.cookTimeMin, totalTimeMin: fresh.totalTimeMin ?? recipe.totalTimeMin,
+      extractedVia: fresh.extractedVia || (mode === "gemini" ? "photo-ai" : "photo"), aiProvider: fresh.aiProvider,
+    });
+    store.del(`zbc.progress.${saved ? recipe.id : "apercu"}`);
+    if (saved) await touchRecipe(recipe); else state.previewWarnings = warnings;
+    state.loading = false;
+    await ov.done();
+    toast(`Recette relue (${ANALYSIS_LABEL[mode]}) : ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`);
+    route();
+  } catch (err) {
+    state.loading = false;
+    ov.fail(err.message || "La photo n'a pas pu être relue.", [["Essayer une autre lecture", () => reanalyzePhotos(recipe, saved), true]], "Lecture impossible");
+  }
+}
+
+/* ════════════ Dossiers d'un carnet ════════════ */
+/* Le dossier est une étiquette de la recette (recipe.folder) : il voyage avec elle dans un carnet partagé.
+ * Un dossier tout juste créé, encore vide, est gardé sur cet appareil jusqu'à ce qu'on y classe une recette. */
+const folderKey = (bookId) => `zbc.folders.${bookId}`;
+function foldersOf(bookId) {
+  const names = new Set(store.get(folderKey(bookId), []));
+  state.recipes.forEach((r) => { if (bookOf(r) === bookId && r.folder) names.add(r.folder); });
+  return [...names].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+}
+function addFolder(bookId, name) {
+  const n = String(name || "").trim().slice(0, 40);
+  if (!n) return "";
+  const list = store.get(folderKey(bookId), []);
+  if (!list.includes(n)) store.set(folderKey(bookId), [...list, n]);
+  return n;
+}
+const folderSelKey = (bookId) => `zbc.folderSel.${bookId}`;
+
+function chooseFolder(recipe) {
+  const bookId = bookOf(recipe);
+  const close = () => dlg.close();
+  const set = async (name) => {
+    if (name) recipe.folder = name; else delete recipe.folder;
+    await touchRecipe(recipe);
+    close(); toast(name ? `Classée dans « ${name} »` : "Retirée du dossier"); route();
+  };
+  const input = h("input", { class: "input", type: "text", placeholder: "Nouveau dossier (ex. Desserts)", maxlength: "40" });
+  const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "fd-title" },
+    h("h2", { id: "fd-title", tabindex: "-1" }, "Classer dans un dossier"),
+    h("div", { class: "share-opts" },
+      ...foldersOf(bookId).map((f) => h("button", { type: "button", class: `btn share-opt${recipe.folder === f ? " current" : ""}`, onclick: () => set(f) },
+        icon(recipe.folder === f ? "check" : "folder"), f)),
+      recipe.folder ? h("button", { type: "button", class: "btn share-opt", onclick: () => set("") }, icon("close"), "Aucun dossier") : null),
+    h("div", { class: "group" }, h("label", { class: "field-label" }, "Créer un dossier"),
+      h("div", { class: "url-row" }, input, h("button", { type: "button", class: "btn", onclick: () => { const n = addFolder(bookId, input.value); if (n) set(n); else input.focus(); } }, icon("plus")))),
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:14px", onclick: close }, "Annuler"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#fd-title", dlg)?.focus?.();
+}
+
+async function renameFolder(bookId, old) {
+  const n = String(prompt(`Nouveau nom du dossier « ${old} » :`, old) || "").trim().slice(0, 40);
+  if (!n || n === old) return;
+  store.set(folderKey(bookId), store.get(folderKey(bookId), []).map((x) => (x === old ? n : x)));
+  for (const r of state.recipes.filter((x) => bookOf(x) === bookId && x.folder === old)) { r.folder = n; await touchRecipe(r); }
+  store.set(folderSelKey(bookId), n);
+  renderHome();
+}
+async function removeFolder(bookId, name) {
+  if (!confirm(`Supprimer le dossier « ${name} » ? Ses recettes restent dans le carnet, simplement sans dossier.`)) return;
+  store.set(folderKey(bookId), store.get(folderKey(bookId), []).filter((x) => x !== name));
+  for (const r of state.recipes.filter((x) => bookOf(x) === bookId && x.folder === name)) { delete r.folder; await touchRecipe(r); }
+  store.del(folderSelKey(bookId));
+  renderHome();
+}
+
 /* ════════════ Modifier une recette du carnet ════════════ */
 /* Fenêtre simple : titre, personnes, temps, ingrédients et étapes (une ligne chacun). La version d'avant la première
  * modification est gardée (recipe.original) pour pouvoir y revenir. Synchronisée comme les notes dans un carnet partagé. */
@@ -3988,6 +4183,10 @@ function renderRecipe(recipe, { saved }) {
   if (saved && recipe.unseen) { delete recipe.unseen; DB.put(recipe).catch(() => {}); } // vue : plus « Nouveau »
   const progressKey = `zbc.progress.${saved ? recipe.id : "apercu"}`;
   Wake.userOff = false;
+  if (ZBC.splitSteps && Array.isArray(recipe.steps)) { // une seule étape géante → plusieurs étapes à suivre
+    const ns = ZBC.splitSteps(recipe.steps);
+    if (ns.length !== recipe.steps.length) { recipe.steps = ns; store.del(progressKey); if (saved) touchRecipe(recipe).catch(() => {}); }
+  }
   const progress = store.get(progressKey, {});
   const checked = new Set(progress.checked || []);
   let activeStep = Number.isInteger(progress.step) ? progress.step : -1;
@@ -4022,6 +4221,7 @@ function renderRecipe(recipe, { saved }) {
   }
   if (recipe.chef) header.push(h("p", { class: "r-chef" }, `Recette du chef ${recipe.chef}`));
   header.push(h("h1", { class: "r-title" }, recipe.title));
+  if (saved && recipe.folder) header.push(h("button", { type: "button", class: "r-folder", onclick: () => chooseFolder(recipe) }, icon("folder"), recipe.folder));
   const chips = [
     recipe.prepTimeMin != null && ["Préparation", recipe.prepTimeMin],
     recipe.cookTimeMin != null && ["Cuisson", recipe.cookTimeMin],
@@ -4229,6 +4429,7 @@ function renderRecipe(recipe, { saved }) {
       updateServings();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } }, icon("refresh"), "Recommencer"),
+    saved && h("button", { class: "btn", onclick: () => chooseFolder(recipe) }, icon("folder"), "Classer"),
     saved && Books.list().length > 1 && h("button", { class: "btn", onclick: async () => {
       const to = await chooseBook(`Déplacer vers… (aujourd'hui : ${Books.get(bookOf(recipe))?.name || "Mon carnet"})`, bookOf(recipe));
       if (!to) return;
@@ -4266,7 +4467,9 @@ function renderRecipe(recipe, { saved }) {
   const content = [
     ...header,
     notesCard(recipe, saved),
-    saved && h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
+    h("div", { class: "edit-links" },
+      saved && h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
+      Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => reanalyzePhotos(recipe, saved) }, icon("refresh"), "Relire la photo") : null),
     h("div", { class: `recipe-cols${ingCol && stepsCol ? " two" : ""}` }, ingCol, stepsCol),
     footer,
   ].filter(Boolean);
