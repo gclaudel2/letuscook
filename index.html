@@ -2662,7 +2662,7 @@ function renderSearchPanel() {
   const S = state.search;
   const input = h("input", {
     class: "input", id: "q", type: "search", enterkeyhint: "search", autocomplete: "off",
-    placeholder: "Plat, ingrédient ou lien", value: S.q, "aria-label": "Recette à chercher",
+    placeholder: "Plat ou ingrédient", value: S.q, "aria-label": "Recette à chercher",
     onpaste: (e) => { if (handlePaste(e.clipboardData)) e.preventDefault(); }, // photo ou lien collé : analysé directement
   });
   const form = h("form", { onsubmit: (e) => { e.preventDefault(); runSearch(input.value); }, novalidate: true, role: "search" },
