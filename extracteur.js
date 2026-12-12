@@ -16,24 +16,17 @@
     // Adresse du relais Let Us Cook (normalement donnée par config.js)
     // Valeurs par défaut : celles de config.js (communes à tous), sinon à saisir dans les Réglages
     WORKER_URL: (window.ZBC_CONFIG && window.ZBC_CONFIG.WORKER_URL) || "https://letuscook.letusgeek.com/relais",
-    ACCESS_CODE: (window.ZBC_CONFIG && window.ZBC_CONFIG.ACCESS_CODE) || "",
     MAX_AI_CHARS: 18000,
     MIN_TEXT_FOR_AI: 200,
   };
-  const ACCESS_CODE_KEY = "zbc.accessCode"; // code facultatif, saisi une fois dans les réglages
   // App iPhone publiée (App Store) : clé du relais fournie par l'app, et jamais d'IA
   const APP = (window.LUC_APP && typeof window.LUC_APP === "object") ? window.LUC_APP : null;
-  // IA de l'app : uniquement avec la clé Gemini personnelle de l'utilisateur (et son accord), jamais celle du relais
+  // IA (apps et version web) : uniquement avec la clé Gemini personnelle de l'utilisateur (et son accord), jamais celle du relais
   const USER_AI_KEY = "zbc.userAiKey", USER_AI_CONSENT = "zbc.userAiConsent";
   function userAiKey() {
     try { return localStorage.getItem(USER_AI_CONSENT) === "oui" ? (localStorage.getItem(USER_AI_KEY) || "").trim() : ""; } catch { return ""; }
   }
-  // IA offerte par le propriétaire du relais (lien « IA » reçu d'un ami) : { code, from, name }
-  const AI_PASS = "zbc.aiPass";
-  function aiPass() {
-    try { const p = JSON.parse(localStorage.getItem(AI_PASS) || "null"); return p && p.code ? p : null; } catch { return null; }
-  }
-  const noAI = () => !!(APP && APP.noAI) && !userAiKey() && !aiPass();
+  const noAI = () => !userAiKey();
 
   // ── IA de l'iPhone (Apple Intelligence, sur l'appareil) : seulement dans l'app iPhone compatible ──
   let appleStatus = (APP && APP.appleAI) || (APP ? "oldApp" : "unsupported"); // oldApp : app iPhone d'avant l'IA de l'iPhone
@@ -1186,16 +1179,14 @@
   async function callWorker(path, body, opts = {}) {
     const workerUrl = getWorkerUrl();
     if (!workerUrl) throw new ExtractError("NO_RELAY", "Le service Let Us Cook n'est pas disponible pour le moment.");
-    const accessCode = readSetting(ACCESS_CODE_KEY) || CONFIG.ACCESS_CODE;
     let res;
     try {
       res = await fetch(workerUrl + path, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...(APP && APP.key ? { "x-app-key": APP.key } : accessCode ? { "x-access-code": accessCode } : {}),
-          ...(AI_PATHS.has(path) && (opts.userKey || userAiKey()) ? { "x-user-ai-key": opts.userKey || userAiKey() }
-            : APP && AI_PATHS.has(path) && aiPass() ? { "x-ai-pass": aiPass().code } : {}),
+          ...(APP && APP.key ? { "x-app-key": APP.key } : {}),
+          ...(AI_PATHS.has(path) && (opts.userKey || userAiKey()) ? { "x-user-ai-key": opts.userKey || userAiKey() } : {}),
         },
         body: JSON.stringify(body),
       });
@@ -1217,7 +1208,6 @@
         ? "La réponse du relais a été coupée avant la fin (lecture trop longue). Réessayez ; si ça recommence, vérifiez que le relais est bien à jour."
         : `Réponse illisible du relais : ${raw.trim().slice(0, 120)}`);
     }
-    if (data?.error?.code === "PASS_REVOKED" && AI_PATHS.has(path)) { try { localStorage.removeItem(AI_PASS); } catch { /* */ } }
     if (!res.ok || !data || data.ok === false) {
       throw new ExtractError(data?.error?.code || "FETCH_FAILED", data?.error?.message || `Erreur du relais (${res.status}).`);
     }
@@ -1623,7 +1613,7 @@
     return out;
   }
 
-  const RELAY_DOWN = ["NO_RELAY", "UNAUTHORIZED", "FORBIDDEN_ORIGIN", "OFFLINE", "RELAY_UNREACHABLE"];
+  const RELAY_DOWN = ["NO_RELAY", "FORBIDDEN_ORIGIN", "OFFLINE", "RELAY_UNREACHABLE"];
 
   async function searchOneSite(site, query, words) {
     let lastError = null;
@@ -1931,7 +1921,7 @@
             const items = await indexCatalog(cat, (c, page, count) => onProgress({ site: c.name, page, count, done, total: todo.length }));
             idx.sites[cat.id] = { at: Date.now(), items };
           } catch (err) {
-            if (["NO_RELAY", "OFFLINE", "RELAY_UNREACHABLE", "UNAUTHORIZED", "FORBIDDEN_ORIGIN"].includes(err.code)) throw err;
+            if (["NO_RELAY", "OFFLINE", "RELAY_UNREACHABLE", "FORBIDDEN_ORIGIN"].includes(err.code)) throw err;
             idx.sites[cat.id] = { at: Date.now(), items: (idx.sites[cat.id] && idx.sites[cat.id].items) || [], error: err.message };
           }
           done++;
@@ -2075,8 +2065,7 @@
   async function checkUserAiKey(key) { return callWorker("/cle", {}, { userKey: String(key || "").trim() }); }
 
   window.ZBC = {
-    CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
-    AI_PASS, aiPass,
+    CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
     analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
     get LOCAL_PAIRING() { return localPairingReady(); },
     get APPLE_AI() { return appleAvailable(); },

@@ -7,7 +7,4 @@ window.ZBC_CONFIG = {
   // Adresse du relais Let Us Cook (PHP, sur le serveur letusgeek ; remplace l'ancien relais Cloudflare)
   WORKER_URL: "https://letuscook.letusgeek.com/relais",
 
-  // Code d'accès du relais. Laissez "" s'il n'y a pas de code d'accès (access_code) dans config.php du relais.
-  // S'il est rempli ici, il devient visible de tous : ce n'est plus vraiment un secret.
-  ACCESS_CODE: "",
 };
