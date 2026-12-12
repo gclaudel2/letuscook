@@ -725,6 +725,11 @@
   .see-more { display: block; margin: 14px auto 0; }
   .start-cook { margin-top: 18px; gap: 8px; }
   .start-cook.stop { background: transparent; color: var(--ink); border-color: var(--line); }
+  /* copie flottante sous la barre du haut, quand le bouton est passé au-dessus de l'écran */
+  .btn.float-cook { position: fixed; left: 50%; z-index: 9; margin: 8px 0 0; width: calc(100% - 32px); max-width: 420px; height: 46px; padding: 0 20px; font-size: 16px; white-space: nowrap;
+    opacity: 0; pointer-events: none; transform: translate(-50%, -10px); transition: opacity .2s ease, transform .2s ease; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+  .btn.float-cook.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  .btn.float-cook.stop { background: var(--surface); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex;
     padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + var(--safe-bottom));
@@ -1063,14 +1068,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.7"></script>
-<script src="extracteur.js?v=2.58.7"></script>
+<script src="config.js?v=2.58.8"></script>
+<script src="extracteur.js?v=2.58.8"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.7";
+const APP_VERSION = "2.58.8";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -5416,10 +5421,24 @@ function renderRecipe(recipe, { saved }) {
     updateCookBarVisibility();
     toast("Recette arrêtée");
   } });
+  const floatCook = h("button", { type: "button", class: "btn primary start-cook float-cook", tabindex: "-1", onclick: () => startCookBtn.click() });
   syncStartBtn = () => {
-    startCookBtn.classList.toggle("stop", activeStep >= 0);
-    startCookBtn.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
+    for (const b of [startCookBtn, floatCook]) {
+      b.classList.toggle("stop", activeStep >= 0);
+      b.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
+    }
   };
+  // Bouton passé au-dessus de l'écran : il reste accessible, collé sous la barre du haut
+  const placeFloat = () => {
+    if (!startCookBtn.isConnected) return window.removeEventListener("scroll", placeFloat);
+    const top = Math.round($("#topbar").getBoundingClientRect().bottom);
+    const hidden = startCookBtn.getBoundingClientRect().bottom < top;
+    floatCook.style.top = `${top}px`;
+    floatCook.classList.toggle("on", hidden);
+    floatCook.tabIndex = hidden ? 0 : -1;
+  };
+  window.addEventListener("scroll", placeFloat, { passive: true });
+  requestAnimationFrame(placeFloat);
   syncStartBtn();
   const ingCol = recipe.ingredients.length ? h("div", { class: "col-ing" },
     servingsBox,
@@ -5441,7 +5460,7 @@ function renderRecipe(recipe, { saved }) {
     footer,
   ].filter(Boolean);
 
-  if (recipe.steps.length) { content.push(cookBar); cookBarAnchor = stepsTitle; }
+  if (recipe.steps.length) { content.push(cookBar, floatCook); cookBarAnchor = stepsTitle; }
   cookStarted = activeStep >= 0;
   setView(toolbar.filter(Boolean), content);
   document.body.classList.toggle("has-cookbar", recipe.steps.length > 0 && cookStarted);
