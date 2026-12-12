@@ -357,6 +357,10 @@
   .switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
   .is-busy { opacity: .45; pointer-events: none; transition: opacity .2s; }
   .text-recipe { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.4; }
+  .ed-photo { display: grid; place-items: center; min-height: 72px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+  .ed-photo img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+  .ed-photo-btns { display: flex; gap: 8px; }
+  .ed-photo-btns .btn { flex: 1; margin: 0; gap: 6px; }
   .text-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .tp-thumb { position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
   .tp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1020,14 +1024,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.56.1"></script>
-<script src="extracteur.js?v=2.56.1"></script>
+<script src="config.js?v=2.57.0"></script>
+<script src="extracteur.js?v=2.57.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.56.1";
+const APP_VERSION = "2.57.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1080,6 +1084,7 @@ const ICONS = {
   edit: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
   plus: "M12 5v14M5 12h14",
   zoom: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35M11 8v6M8 11h6",
+  image: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
   close: "M18 6L6 18M6 6l12 12",
   move: "M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20",
   check: "M20 6L9 17l-5-5",
@@ -2232,11 +2237,17 @@ document.addEventListener("visibilitychange", () => {
 
 /* Bandeau du bas : visible une fois arrivé aux étapes (ou si la voix / le geste sont actifs) */
 let cookBarAnchor = null;
+let cookStarted = false; // une étape est en cours : barre de cuisine ; sinon, barre du bas habituelle
 function updateCookBarVisibility() {
   const bar = document.getElementById("cook-bar");
   if (!bar || !cookBarAnchor || !cookBarAnchor.isConnected) return;
   const reached = cookBarAnchor.getBoundingClientRect().top < window.innerHeight * 0.8;
-  const show = reached || HandsFree.voiceOn || HandsFree.gestureOn;
+  const cooking = cookStarted || HandsFree.voiceOn || HandsFree.gestureOn;
+  const show = cooking && (reached || HandsFree.voiceOn || HandsFree.gestureOn);
+  const tb = $("#tabbar");
+  if (!cooking && tb.hidden) renderTabbar();
+  else if (cooking && !tb.hidden) { tb.hidden = true; document.body.classList.remove("has-tabbar"); }
+  document.body.classList.toggle("has-cookbar", cooking);
   bar.classList.toggle("hidden", !show);
   bar.setAttribute("aria-hidden", String(!show));
   bar.inert = !show;
@@ -4712,13 +4723,22 @@ function openRecipeEditor(recipe) {
   const steps = h("textarea", { class: "input ed-area", rows: "10", spellcheck: "true" }); steps.value = stepText;
   const close = () => dlg.close();
   const field = (label, el) => h("div", { class: "group" }, h("label", { class: "field-label" }, label), el);
-  let newPhotos = [];
-  const photoCount = h("small", { class: "muted-inline" });
-  const showCount = () => { const n = (recipe.photos || []).length + newPhotos.length; photoCount.textContent = n ? ` ${n} photo${n > 1 ? "s" : ""}` : ""; };
-  showCount();
-  const photoIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true,
-    onchange: (e) => { newPhotos.push(...[...e.target.files].slice(0, 4)); e.target.value = ""; showCount(); toast("Photo ajoutée : enregistrez les modifications"); } });
-  const photoBtn = h("button", { type: "button", class: "btn", style: "width:100%", onclick: () => photoIn.click() }, icon("camera"), "Ajouter une photo");
+  // Photo de la recette : prise maintenant ou choisie dans la photothèque (remplace celle d'en-tête)
+  let newMain = null;
+  const curImg = safeImageUrl(recipe.image);
+  const preview = h("div", { class: "ed-photo" }, curImg ? h("img", { src: curImg, alt: "Photo de la recette" }) : h("span", { class: "muted-inline" }, "Pas de photo"));
+  const pick = (e) => {
+    const f = [...(e.target.files || [])].find((x) => x.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(x.name));
+    e.target.value = "";
+    if (!f) return;
+    newMain = f;
+    preview.replaceChildren(h("img", { src: URL.createObjectURL(f), alt: "Nouvelle photo de la recette" }));
+  };
+  const camIn = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: pick });
+  const libIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: pick });
+  const photoBtns = h("div", { class: "ed-photo-btns" },
+    h("button", { type: "button", class: "btn", onclick: () => camIn.click() }, icon("camera"), "Prendre une photo"),
+    h("button", { type: "button", class: "btn", onclick: () => libIn.click() }, icon("image"), "Photothèque"));
   const save = async () => {
     const t = title.value.trim();
     if (!t) { title.focus(); toast("Donnez un titre à la recette."); return; }
@@ -4731,10 +4751,11 @@ function openRecipeEditor(recipe) {
     recipe.totalTimeMin = recipe.prepTimeMin || recipe.cookTimeMin ? (recipe.prepTimeMin || 0) + (recipe.cookTimeMin || 0) : recipe.totalTimeMin;
     recipe.ingredients = ings.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => ZBC.parseIngredient(l));
     recipe.steps = steps.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => oldSteps.get(l) || { text: l });
-    if (newPhotos.length) {
-      const added = await photosOf(newPhotos);
-      recipe.photos = [...(recipe.photos || []), ...added].slice(0, 8);
-      if (!recipe.image) recipe.image = (await photoThumb(newPhotos[0])) || added[0];
+    if (newMain) {
+      const img = await photoJpeg(newMain, 1400, 0.82);
+      if (!img) { toast("Cette photo n'a pas pu être lue : choisissez-en une autre."); return; }
+      recipe.image = img;
+      recipe.imageCustom = true; // photo choisie : affichée en premier, avant les photos lues
     }
     recipe.editedAt = Date.now();
     store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
@@ -4755,7 +4776,7 @@ function openRecipeEditor(recipe) {
     field("Ingrédients, un par ligne", ings),
     h("p", { class: "hint" }, "Ex. « 200 g de farine » : les quantités suivront le nombre de personnes."),
     field("Étapes, une par ligne", steps),
-    h("div", { class: "group" }, h("span", { class: "field-label" }, "Photos", photoCount), photoBtn, photoIn),
+    h("div", { class: "group" }, h("span", { class: "field-label" }, "Photo de la recette"), preview, photoBtns, camIn, libIn),
     h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: save }, "Enregistrer les modifications"),
     restore,
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
@@ -4955,7 +4976,8 @@ function renderRecipe(recipe, { saved }) {
   const header = [];
   const img = safeImageUrl(recipe.image);
   if (img) {
-    const photos = Array.isArray(recipe.photos) && recipe.photos.length ? recipe.photos : [img];
+    const scans = Array.isArray(recipe.photos) ? recipe.photos : [];
+    const photos = recipe.imageCustom ? [img, ...scans.filter((p) => p !== img)] : scans.length ? scans : [img];
     const figure = h("button", { type: "button", class: "r-image", "aria-label": photos.length > 1 ? `Agrandir les ${photos.length} photos` : "Agrandir la photo",
       onclick: () => openPhotoViewer(photos) });
     const el = h("img", { src: img, alt: "", referrerpolicy: "no-referrer" });
@@ -5093,6 +5115,7 @@ function renderRecipe(recipe, { saved }) {
   });
   function setActive(i, scroll = true) {
     activeStep = i;
+    cookStarted = i >= 0;
     if (i >= 0 && Wake.supported && !Wake.wanted && !Wake.userOff) Wake.enable(true); // on cuisine : l'écran reste allumé
     stepButtons.forEach((b, j) => {
       b.classList.toggle("active", j === i);
@@ -5221,8 +5244,10 @@ function renderRecipe(recipe, { saved }) {
   ].filter(Boolean);
 
   if (recipe.steps.length) { content.push(cookBar); cookBarAnchor = stepsTitle; }
+  cookStarted = activeStep >= 0;
   setView(toolbar.filter(Boolean), content);
-  document.body.classList.toggle("has-cookbar", recipe.steps.length > 0);
+  document.body.classList.toggle("has-cookbar", recipe.steps.length > 0 && cookStarted);
+  if (!cookStarted || !recipe.steps.length) renderTabbar(); // pas encore commencée : barre du bas habituelle
   HandsFree.attach({
     next: () => goStep(activeStep + 1),
     prev: () => goStep(activeStep - 1),
@@ -5512,6 +5537,8 @@ function openSettings(section) {
   const dlg = $("#settings");
   if (dlg.open) dlg.close();
   dlg.classList.add("sheet");
+  const tb = $("#tabbar");
+  dlg.style.height = `calc(100dvh - ${tb.hidden ? 0 : Math.ceil(tb.getBoundingClientRect().height)}px)`;
   if (typeof dlg.show === "function") dlg.show(); // non modal : la barre du bas reste utilisable
   document.body.classList.add("settings-open");
   // Rien de présélectionné à l'ouverture (sinon l'iPhone déroule la première liste) : le focus va sur le titre
