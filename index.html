@@ -351,8 +351,12 @@
   .mode-line strong { color: var(--ink); }
   .mode-line .link-btn { color: var(--accent); font-weight: 650; text-decoration: underline; }
   .web-block { margin-top: 26px; }
-  .web-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
-  .web-block .or::before, .web-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  .text-block { margin-top: 26px; }
+  .text-recipe { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.4; }
+  .text-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .text-actions .btn.primary { flex: 1; }
+  .web-block .or, .text-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
+  .web-block .or::before, .web-block .or::after, .text-block .or::before, .text-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
   .share-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .share-opt { width: 100%; justify-content: flex-start; gap: 12px; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
@@ -991,14 +995,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.49.2"></script>
-<script src="extracteur.js?v=2.49.2"></script>
+<script src="config.js?v=2.50.0"></script>
+<script src="extracteur.js?v=2.50.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.49.2";
+const APP_VERSION = "2.50.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1402,11 +1406,18 @@ window.LUC_openBook = (bookId) => {
   Sync.all();
 };
 /** App Android : un lien de recette « partagé » depuis Chrome vers Let Us Cook → on l'analyse tout de suite. */
-window.LUC_openUrl = (url) => {
-  const u = String(url || "").match(/https?:\/\/\S+/);
-  if (!u) return;
-  go("#/lien");
-  setTimeout(() => runExtraction(u[0]), 50);
+window.LUC_openUrl = (url) => { // « Partager › Let Us Cook » : un lien, ou le texte d'une recette (e-mail, note)
+  const raw = String(url || "");
+  const u = raw.match(/https?:\/\/\S+/);
+  if (u && (RECIPE_URL.test(raw) || raw.replace(u[0], "").trim().length < 120)) { go("#/lien"); return setTimeout(() => runExtraction(u[0]), 50); }
+  if (raw.trim()) { go("#/lien"); setTimeout(() => runTextExtraction(raw), 50); }
+};
+window.LUC_sharedImage = (b64, type) => { // image partagée vers l'app
+  try {
+    const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    analyzePastedPhoto(new File([bytes], "photo-partagee.jpg", { type: type || "image/jpeg" }));
+  } catch {}
 };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") Sync.schedule(800); });
 setInterval(() => { if (document.visibilityState === "visible" && Books.list().some((b) => b.shared)) Sync.all(); }, 15_000);
@@ -2344,13 +2355,32 @@ function renderExtractPanel() {
     h("h2", {}, "Scan d'une photo"),
     h("p", {}, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
-      state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Prendre en photo"]),
+      state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Photo ou image"]),
     photoInput,
-    h("p", { class: "hint" }, "Plusieurs photos si la recette tient sur 2 pages."),
+    h("p", { class: "hint" }, "Prenez la photo ou choisissez une image enregistrée (capture, photo reçue). Plusieurs images si la recette tient sur 2 pages."),
     h("div", { class: "mode-line" },
       h("span", {}, "Lecture : ", h("strong", {}, ANALYSIS_LABEL[mode])),
       h("button", { class: "link-btn", type: "button", onclick: () => openSettings("ia") }, "Changer")),
     appleHint && h("p", { class: "hint" }, appleHint));
+  const textArea = h("textarea", {
+    class: "input text-recipe", id: "text-recipe", rows: 5, placeholder: "Collez ici la recette copiée depuis un e-mail ou une note…",
+    oninput: (e) => { state.lastText = e.target.value; },
+  }, state.lastText || "");
+  const textBlock = h("div", { class: "text-block" },
+    h("div", { class: "or" }, h("span", {}, "ou depuis un e-mail ou une note")),
+    h("label", { class: "field-label", for: "text-recipe" }, "Texte de la recette"),
+    textArea,
+    h("div", { class: "text-actions" },
+      canPaste && h("button", {
+        class: "btn", type: "button", disabled: state.loading,
+        onclick: async () => {
+          try { const t = await navigator.clipboard.readText(); if (t) { textArea.value = t; state.lastText = t; } }
+          catch { toast("Appui long dans le champ › Coller."); }
+        },
+      }, icon("paste"), "Coller"),
+      h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => runTextExtraction(textArea.value) },
+        state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
+    h("p", { class: "hint" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la."));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
@@ -2366,6 +2396,7 @@ function renderExtractPanel() {
     }, icon("camera"), "Garder la photo et écrire la recette"),
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
+    textBlock,
     h("div", { class: "web-block" }, h("div", { class: "or" }, h("span", {}, "ou depuis un site de recettes")), form),
     h("p", { class: "hint" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
@@ -2378,7 +2409,7 @@ function logLine(entry) {
   return h("li", { class: `log-${entry.status}` },
     h("span", { class: "log-mark", "aria-hidden": "true" }, LOG_MARKS[entry.status] || "·"),
     h("span", { class: "log-msg" }, entry.message),
-    h("span", { class: "log-time" }, `${(entry.ms / 1000).toFixed(1).replace(".", ",")} s`));
+    Number.isFinite(entry.ms) && h("span", { class: "log-time" }, `${(entry.ms / 1000).toFixed(1).replace(".", ",")} s`));
 }
 function renderLog() {
   if (!state.log.length) return null;
@@ -2552,6 +2583,103 @@ async function runPhotoExtraction(files, forceMode) {
   }
 }
 
+/* ════════════ Recette écrite en texte (e-mail, note) ════════════ */
+/** Un texte copié ressemble-t-il à une recette (plutôt qu'à une recherche) ? */
+const looksLikeRecipeText = (t) => {
+  const s = String(t || "").trim();
+  if (RECIPE_URL.test(s)) return false;
+  const lines = s.split(/\n/).filter((l) => l.trim()).length;
+  return s.length >= 120 || (lines >= 3 && s.length >= 50);
+};
+/** Texte d'un e-mail ou d'une note → texte de recette seul (sans bonjour, signature, citations) + titre probable. */
+function prepRecipeText(raw) {
+  let lines = String(raw || "").replace(/\r/g, "").split("\n").map((l) => l.replace(/^\s*>+\s?/, "").replace(/\s+$/, ""));
+  let subject = "";
+  const HEADER = /^\s*(de|from|à|to|cc|envoyé|sent|date|objet|subject)\s*:/i;
+  lines = lines.filter((l) => {
+    const m = /^\s*(objet|subject)\s*:\s*(.+)$/i.exec(l);
+    if (m) { subject = subject || m[2].replace(/^(re|tr|fwd?)\s*:\s*/gi, "").trim(); return false; }
+    if (HEADER.test(l)) return false;
+    if (/^\s*le .{4,80} a écrit\s*:\s*$/i.test(l) || /^\s*on .{4,80} wrote:\s*$/i.test(l)) return false;
+    if (/^\s*-{2,}\s*(message|original|forwarded)/i.test(l)) return false;
+    return true;
+  });
+  const CHAT = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|cher|chère|chers|comme promis|voici|voilà|je t'envoie|je vous envoie|ci-dessous)\b/i;
+  while (lines.length && (!lines[0].trim() || (CHAT.test(lines[0]) && lines[0].length < 160))) lines.shift();
+  const SIGN = /^\s*(bises|bisous|grosses bises|amitiés|amicalement|cordialement|bien à (toi|vous)|bonne (dégustation|journée|soirée|cuisine)|bon appétit|à (bientôt|plus)|merci|envoyé de mon|sent from my|--\s*$)/i;
+  const cut = lines.findIndex((l, i) => i > 2 && SIGN.test(l));
+  if (cut > 0) lines = lines.slice(0, cut);
+  // « Il faut : 1 kg de bœuf, 2 oignons, … » sur une ligne → un ingrédient par ligne
+  lines = lines.flatMap((l) => {
+    const m = /^\s*(ingr[ée]dients?|il (?:vous |te |nous )?faut)\s*:?\s*(.+)$/i.exec(l);
+    if (!m || !m[2].includes(",")) return [l];
+    return ["Ingrédients :", ...m[2].replace(/\.\s*$/, "").split(/(?<!\d),\s*|,\s+|\s+et\s+(?=\d|un |une |des |du |de la |sel|poivre)/i).filter(Boolean).map((x) => "- " + x), "", "Préparation :"];
+  });
+  const text = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const ingAt = lines.findIndex((l) => /^\s*(ingr[ée]dients?|il (vous |te |nous )?faut|pour \d+ (pers|parts))/i.test(l));
+  const isTitle = (l) => l && l.length <= 80 && !CHAT.test(l) && !/[,:]$/.test(l);
+  const clean = (l) => l.replace(/^#+\s*/, "").replace(/\s*\(.*?(pers|parts).*?\)\s*$/i, "").trim();
+  let title = "";
+  if (ingAt > 0) {
+    for (let i = ingAt - 1; i >= 0; i--) { const l = lines[i].trim(); if (!l) continue; if (isTitle(l)) title = clean(l); break; }
+  } else {
+    const first = lines.find((l) => l.trim());
+    if (isTitle(first?.trim())) title = clean(first.trim());
+  }
+  return { text, title: title || subject };
+}
+async function textToRecipe(rawText, mode, log = () => {}) {
+  const { text, title } = prepRecipeText(rawText);
+  let recipe = null;
+  const warnings = [];
+  if (mode === "gemini") {
+    try { recipe = await ZBC.textToRecipeAI(text, log); recipe.extractedVia = "texte-ia"; }
+    catch (err) { log(err.message + " : découpage automatique", "warn"); }
+  } else if (mode === "apple" && normSpaceUI(text).length >= 40) {
+    log(`Mise en forme par l'${LOCAL_AI} (5 à 30 s)…`, "run");
+    try {
+      const raw = await ZBC.appleRecipeFrom(text, "", "texte");
+      const ai = raw && raw.found !== false ? ZBC.aiToRecipe(raw, undefined, { siteName: "Texte" }) : null;
+      if (ai && ai.ingredients.length && ai.steps.length) { recipe = ai; recipe.extractedVia = "texte-apple"; recipe.aiProvider = "apple"; log(`Recette mise en forme par l'${LOCAL_AI}`, "ok"); }
+      else log(`L'${LOCAL_AI} n'a pas reconnu la recette : découpage automatique`, "warn");
+    } catch (err) { log(err.message, "warn"); }
+  }
+  if (!recipe) {
+    recipe = ZBC.recipeFromText(text, {});
+    if (recipe) recipe.extractedVia = "texte";
+  }
+  if (!recipe) throw new Error("Je ne reconnais pas de recette dans ce texte (une liste d'ingrédients et des étapes). Essayez avec l'IA dans les réglages, ou collez seulement la recette.");
+  if (!recipe.siteName || recipe.siteName === "Photo") recipe.siteName = "Texte";
+  if (title && (!recipe.aiProvider || !recipe.title || recipe.title === "Recette sans titre")) recipe.title = title;
+  if (!recipe.servings) { const m = /(?:pour\s+)?(\d{1,2})\s*(?:pers(?:onnes?)?|parts|portions|couverts)\b/i.exec(text); if (m) recipe.servings = Number(m[1]); }
+  warnings.push(recipe.aiProvider ? "Remise en forme par l'IA : vérifiez les quantités avant de cuisiner." : "Découpée automatiquement : vérifiez les quantités avant de cuisiner.");
+  log(`Recette découpée : ${recipe.ingredients.length} ingrédient${recipe.ingredients.length > 1 ? "s" : ""}, ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`, recipe.ingredients.length && recipe.steps.length ? "ok" : "warn");
+  return { recipe, warnings };
+}
+async function runTextExtraction(text) {
+  text = String(text || "").replace(/\r/g, "").trim();
+  if (!text || state.loading) return;
+  if (typeof ZBC.textToRecipeAI !== "function") {
+    state.lastError = "L'appli n'a pas fini de se mettre à jour : fermez-la complètement puis rouvrez-la.";
+    return renderHome();
+  }
+  if (location.hash !== "#/lien") go("#/lien");
+  const mode = ZBC.analysisMode();
+  Object.assign(state, { loading: true, loadingText: true, log: [], lastError: "", ocrText: "", lastPhotos: null, lastText: text, lastUrlMode: null });
+  renderHome();
+  try {
+    const { recipe, warnings } = await textToRecipe(text, mode, pushLog);
+    recipe.extractedAt = recipe.extractedAt || new Date().toISOString();
+    const w = finishPhotoRecipe(recipe, warnings);
+    Object.assign(state, { preview: recipe, previewWarnings: w, loading: false, loadingText: false, lastText: "" });
+    store.del("zbc.progress.apercu");
+    go("#/apercu");
+  } catch (err) {
+    Object.assign(state, { loading: false, loadingText: false, lastError: err.message || "L'analyse du texte a échoué." });
+    renderHome();
+  }
+}
+
 /** Lecture impossible : la photo n'est pas perdue, elle devient une recette à compléter à la main. */
 function keepPhotoOnly() {
   const { image, photos } = state.keptPhotos || {};
@@ -2574,8 +2702,10 @@ function handlePaste(data) {
   const file = [...(data.files || [])].find((f) => f.type.startsWith("image/"))
     || [...(data.items || [])].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).find(Boolean);
   if (file) { analyzePastedPhoto(file); return true; }
-  const m = RECIPE_URL.exec(data.getData?.("text") || "");
+  const txt = data.getData?.("text") || "";
+  const m = RECIPE_URL.exec(txt);
   if (m) { openPastedLink(m[1]); return true; }
+  if (looksLikeRecipeText(txt)) { runTextExtraction(txt); return true; }
   return false;
 }
 function analyzePastedPhoto(file) {
@@ -2625,6 +2755,7 @@ async function pasteFromClipboard() {
     const text = (await navigator.clipboard?.readText?.()) || "";
     const m = RECIPE_URL.exec(text);
     if (m) return openPastedLink(m[1]);
+    if (looksLikeRecipeText(text)) return runTextExtraction(text);
     if (text.trim()) { const q = $("#q"); if (q) q.value = text.trim().slice(0, 80); runSearch(text.trim().slice(0, 80)); return; }
     toast("Le presse-papiers est vide : copiez une photo ou un lien de recette.");
   } catch {
@@ -2701,7 +2832,7 @@ function renderSearchPanel() {
   );
 
   const parts = [form];
-  if (!S.q && !S.results.length) parts.push(h("p", { class: "hint paste-hint" }, "Astuce : collez un lien ou une photo de recette avec le bouton 📋, elle s'ouvre directement."));
+  if (!S.q && !S.results.length) parts.push(h("p", { class: "hint paste-hint" }, "Astuce : copiez une recette (lien, photo, ou texte d'un e-mail ou d'une note) puis touchez 📋 : elle devient une fiche recette."));
   if (S.mood) {
     parts.push(h("div", { class: "faim-banner" },
       h("div", {}, h("strong", {}, "Donne-moi faim"), h("small", {}, faimSummary(S.mood))),

@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
         val start = intent?.data?.let { pageUrlFor(it) }
         web.loadUrl(start ?: APP_URL)
         sharedText(intent)?.let { runWhenReady("window.LUC_openUrl && window.LUC_openUrl(${JSONObject.quote(it)})") }
+        sharedImage(intent)
 
         // IA du téléphone : état réel (le script injecté utilise le dernier état connu), téléchargement si besoin
         lifecycleScope.launch {
@@ -222,6 +223,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         intent.data?.let { pageUrlFor(it) }?.let { web.loadUrl(it); return }
         sharedText(intent)?.let { runWhenReady("window.LUC_openUrl && window.LUC_openUrl(${JSONObject.quote(it)})") }
+        sharedImage(intent)
         intent.getStringExtra(EXTRA_OPEN_HASH)?.let { runWhenReady("location.hash = ${JSONObject.quote(it)}") }
     }
 
@@ -276,6 +278,19 @@ class MainActivity : ComponentActivity() {
         val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: return null
         i.action = null   // ne pas relancer l'analyse à la rotation
         return t
+    }
+
+    /** Image partagée vers l'app (Gmail, Photos, Keep…) → analyse comme une photo de recette. */
+    @Suppress("DEPRECATION")
+    private fun sharedImage(i: Intent?) {
+        if (i?.action != Intent.ACTION_SEND || i.type?.startsWith("image/") != true) return
+        val uri = (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                   else i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri) ?: return
+        i.action = null   // ne pas relancer l'analyse à la rotation
+        lifecycleScope.launch {
+            val b64 = withContext(Dispatchers.IO) { pastedJpeg(uri) } ?: return@launch
+            runWhenReady("window.LUC_sharedImage && window.LUC_sharedImage(\"$b64\", \"image/jpeg\"); void 0")
+        }
     }
 
     private fun openOutside(u: Uri) {

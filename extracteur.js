@@ -1164,6 +1164,19 @@
 
   // ── Appels au relais ───────────────────────────────────────────
   const AI_PATHS = new Set(["/ia", "/photo", "/voix", "/cle"]);
+  /** Recette écrite en texte (e-mail, note) remise en forme par l'IA du relais (Gemini). */
+  async function textToRecipeAI(text, onProgress = () => {}) {
+    const clean = String(text || "").trim().slice(0, 30000);
+    if (clean.length < 100) throw new ExtractError("NO_RECIPE", "Texte trop court pour l'IA.");
+    onProgress(`Analyse par l'IA (${clean.length.toLocaleString("fr-FR")} caractères, 5 à 30 s)…`, "run");
+    const res = await callWorker("/ia", { url: "", title: "Recette copiée (e-mail ou note)", text: clean });
+    const ai = res.recipe && res.recipe.found !== false ? aiToRecipe(res.recipe, undefined, { siteName: "Texte" }) : null;
+    if (!ai || (!ai.ingredients.length && !ai.steps.length)) throw new ExtractError("NO_RECIPE", "L'IA n'a pas trouvé de recette dans ce texte.");
+    ai.aiProvider = res.provider;
+    onProgress(`Recette mise en forme par ${PROVIDER_NAMES[res.provider] || "l'IA"}`, "ok");
+    return ai;
+  }
+
   async function callWorker(path, body, opts = {}) {
     const workerUrl = getWorkerUrl();
     if (!workerUrl) throw new ExtractError("NO_RELAY", "Le service Let Us Cook n'est pas disponible pour le moment.");
@@ -2065,7 +2078,7 @@
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },
     get NO_AI() { return noAI(); },
     callRelay: (path, body) => callWorker(path, body),
-    extractRecipe, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, recipeFromText, photosToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
+    extractRecipe, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, recipeFromText, photosToRecipeAI, textToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
     parseIngredient, formatIngredient, formatQuantity, parseDuration, parseServings,
   };
 })();

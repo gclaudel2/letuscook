@@ -38,11 +38,18 @@
                 <data android:pathPrefix="/rejoindre/" />
             </intent-filter>
 
-            <!-- « Partager » un lien de recette depuis Chrome vers Let Us Cook -->
+            <!-- « Partager » un lien ou le texte d'une recette (Chrome, Gmail, Keep…) vers Let Us Cook -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- « Partager » une image (capture, photo reçue par mail…) vers Let Us Cook -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 
