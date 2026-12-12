@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
         // Script injecté avant la page : même pont que l'app iPhone (window.webkit.messageHandlers.letuscook)
         val shim = startScript()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(web, shim, setOf(APP_ORIGIN))
+            WebViewCompat.addDocumentStartJavaScript(web, shim, setOf(APP_ORIGIN, OLD_APP_ORIGIN))
         }
 
         web.webViewClient = object : WebViewClient() {
@@ -145,7 +145,7 @@ class MainActivity : ComponentActivity() {
                 if ((scheme == "https" || scheme == "http") && u.host == APP_HOST && (u.path ?: "").startsWith("/relais/rejoindre/")) {
                     pageUrlFor(u)?.let { view.loadUrl(it); return true }   // lien d'invitation touché dans l'app
                 }
-                if ((scheme == "https" || scheme == "http") && u.host == APP_HOST) return false
+                if ((scheme == "https" || scheme == "http") && (u.host == APP_HOST || u.host == OLD_APP_HOST)) return false
                 if (scheme in setOf("about", "blob", "data")) return false
                 pageUrlFor(u)?.let { view.loadUrl(it); return true }   // lien d'invitation touché dans l'app
                 openOutside(u)
@@ -435,6 +435,9 @@ class MainActivity : ComponentActivity() {
         const val APP_URL = "https://letuscook.letusgeek.com/app/"
         const val APP_HOST = "letuscook.letusgeek.com"
         const val APP_ORIGIN = "https://letuscook.letusgeek.com"
+        // ancienne adresse : on y passe une fois pour reprendre le carnet rangé sur le téléphone
+        const val OLD_APP_HOST = "gclaudel2.github.io"
+        const val OLD_APP_ORIGIN = "https://gclaudel2.github.io"
         const val RELAY_HOST = "letuscook.letusgeek.com"
         /** Clé de l'app pour le relais Cloudflare (secret APP_KEY), la même que l'app iPhone. Ne jamais la publier. */
         const val RELAY_APP_KEY = "CLE_APP_KEY_DU_RELAIS"

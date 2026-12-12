@@ -13,8 +13,8 @@ android {
         applicationId = "com.letusgeek.letuscook"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
     }
     // Clé de signature pour Google Play : fichier keystore.properties à côté de ce projet (jamais publié)
     val ksFile = rootProject.file("keystore.properties")

@@ -12,6 +12,8 @@ import UserNotifications
 
 let appURL = URL(string: "https://letuscook.letusgeek.com/app/")!
 let appHost = "letuscook.letusgeek.com"
+// Ancienne adresse de l'app : on y passe une fois pour reprendre le carnet rangé sur le téléphone
+let oldAppHost = "gclaudel2.github.io"
 // Clé de l'app pour le relais Let Us Cook (app_key dans config.php du relais) : sans code d'accès, et le relais refuse l'IA
 let relayAppKey = "CLE_APP_KEY_DU_RELAIS"
 let slate = UIColor(red: 0x1F / 255, green: 0x2A / 255, blue: 0x26 / 255, alpha: 1)
@@ -207,7 +209,7 @@ final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate,
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         let scheme = url.scheme?.lowercased() ?? ""
         if scheme == "http" || scheme == "https" {
-            if url.host == appHost || action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
+            if url.host == appHost || url.host == oldAppHost || action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
             UIApplication.shared.open(url)
             return decisionHandler(.cancel)
         }

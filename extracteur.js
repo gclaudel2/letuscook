@@ -2075,7 +2075,7 @@
   async function checkUserAiKey(key) { return callWorker("/cle", {}, { userKey: String(key || "").trim() }); }
 
   window.ZBC = {
-    CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
+    CONFIG, ACCESS_CODE_KEY, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
     AI_PASS, aiPass,
     analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
     get LOCAL_PAIRING() { return localPairingReady(); },
