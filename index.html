@@ -361,6 +361,20 @@
   .ed-photo img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
   .ed-photo-btns { display: flex; gap: 8px; }
   .ed-photo-btns .btn { flex: 1; margin: 0; gap: 6px; }
+  .text-size-btn span { font: 700 18px/1 var(--rounded); letter-spacing: -0.5px; }
+  .ob-box { width: min(420px, 100%); padding: 28px 24px 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
+  .ob-box h2 { margin: 14px 0 6px; font: var(--head-w) 28px/1.15 var(--head); }
+  .ob-box .po-sub { margin: 0 0 18px; font-size: 17px; line-height: 1.45; }
+  .ob-art { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .ob-art .shot-icon, .ob-art .ob-icon svg { width: 58px; height: 58px; }
+  .ob-dots { display: flex; justify-content: center; gap: 8px; margin: 0 0 18px; }
+  .ob-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+  .ob-dots span.on { background: var(--accent); width: 22px; border-radius: 999px; }
+  .mine { margin: 14px 0 6px; }
+  .mine .section-title h2 { font-size: 22px; }
+  .filter-chips { margin: 8px 0 4px; }
+  .filter-chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .filter-chip[aria-pressed="true"] small { color: inherit; }
   .text-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .tp-thumb { position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
   .tp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -539,6 +553,14 @@
   .step.active .n { background: var(--accent); color: var(--accent-ink); }
   .step-hint { color: var(--muted); font-size: 15px; margin: -2px 0 14px; }
 
+  body.ts-l .step .t { font-size: 25px; } body.ts-l .ing .txt { font-size: 22px; }
+  body.ts-xl .step .t { font-size: 30px; line-height: 1.5; } body.ts-xl .ing .txt { font-size: 26px; }
+  body.ts-l .cook-bar strong, body.ts-xl .cook-bar strong { font-size: 1.15em; }
+  .step-ings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .step .t:has(.step-ings) > .step-qty { display: none; }
+  .step-ing { font-size: 0.72em; line-height: 1.3; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+  .step-ing b:empty { display: none; }
+  .step.active .step-ing { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
   .step-qty {
     display: inline-block; margin: 0 1px 0 5px; padding: 0 7px; border-radius: 999px; vertical-align: 1px;
     background: var(--accent-soft); color: var(--ink); font: 750 0.86em/1.5 var(--rounded); font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -933,6 +955,15 @@ window.applyTheme = function (name) {
       </select>
       <p class="x">Le changement s'applique tout de suite.</p>
     </div>
+    <div class="group">
+      <label class="field-label" for="set-textsize">Texte des recettes</label>
+      <select class="input" id="set-textsize">
+        <option value="">Normal</option>
+        <option value="l">Grand</option>
+        <option value="xl">Très grand</option>
+      </select>
+      <p class="x">Pour lire les étapes de loin, le téléphone posé sur le plan de travail. Aussi avec le bouton « Aa » d'une recette.</p>
+    </div>
     </section>
 
     <section class="set-sec" id="sec-ia" aria-labelledby="sec-ia-title">
@@ -1025,20 +1056,30 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.57.1"></script>
-<script src="extracteur.js?v=2.57.1"></script>
+<script src="config.js?v=2.58.0"></script>
+<script src="extracteur.js?v=2.58.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.57.1";
+const APP_VERSION = "2.58.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Analyser */
 const ANALYSIS_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
+/* Taille du texte des recettes (réglages, ou bouton « Aa » d'une recette) */
+const TextSize = {
+  get: () => { try { return localStorage.getItem("zbc.textSize") || ""; } catch { return ""; } },
+  apply() { const v = this.get(); document.body.classList.toggle("ts-l", v === "l"); document.body.classList.toggle("ts-xl", v === "xl"); },
+  set(v) { try { localStorage.setItem("zbc.textSize", v); } catch { /* */ } this.apply(); },
+  cycle() { const order = ["", "l", "xl"]; const v = order[(order.indexOf(this.get()) + 1) % 3]; this.set(v); toast(v === "xl" ? "Texte très grand" : v === "l" ? "Texte grand" : "Texte normal"); },
+};
+TextSize.apply();
+document.addEventListener("change", (e) => { if (e.target?.id === "set-textsize") TextSize.set(e.target.value); });
+
 /* Mode expert (réglages) : sinon l'appli reste concise (pas d'explications détaillées ni de journal). */
 const EXPERT_KEY = "zbc.expert";
 const isExpert = () => { try { return localStorage.getItem(EXPERT_KEY) === "1"; } catch { return false; } };
@@ -1206,6 +1247,7 @@ const DB = (() => {
 })();
 
 const state = {
+  carnetFilter: "",   // filtre du carnet : rapide, top, jamais, oubli
   recipes: [],        // carnet, du plus récent au plus ancien
   preview: null,      // recette extraite pas encore enregistrée
   previewWarnings: [],
@@ -1660,6 +1702,7 @@ async function openInvite(book) {
     h("p", { class: "site-help" }, `Envoyez ce lien aux personnes de votre choix : elles pourront voir et modifier « ${book.name} ». Gardez-le pour vous seuls.`),
     h("div", { class: "share-opts" },
       navigator.share && opt("share", "Partager… (Messages, WhatsApp, Mail…)", async () => { try { await navigator.share({ title: `Carnet « ${book.name} »`, text }); close(); } catch { /* annulé */ } }),
+      opt("image", "En image (photo + ingrédients)", () => { close(); shareAsImage(recipe); }),
       opt("chat", "WhatsApp", null, `https://wa.me/?text=${enc(text)}`),
       opt("message", "SMS / iMessage", null, `sms:&body=${enc(text)}`),
       opt("mail", "E-mail", null, `mailto:?subject=${enc(`Carnet de recettes « ${book.name} »`)}&body=${enc(text)}`),
@@ -3090,6 +3133,12 @@ function renderSearchPanel() {
       icon("next")));  }
   if (S.error) parts.push(h("div", { class: "notice error", role: "alert" }, S.error));
 
+  const mine = carnetMatches(S.mood ? S.mood.ingredients || [] : S.q ? [S.q] : []);
+  if (mine.length) {
+    parts.push(h("div", { class: "mine" },
+      h("div", { class: "section-title" }, h("h2", {}, "Dans votre carnet"), h("span", { class: "progress" }, String(mine.length))),
+      h("div", { class: "cards mine-cards" }, mine.slice(0, 6).map(recipeCard))));
+  }
   if (S.loading && !S.results.length) parts.push(renderSearchStatus());
   if (S.results.length) {
     parts.push(renderSearchStatus());
@@ -3101,6 +3150,17 @@ function renderSearchPanel() {
 
   parts.push(h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`));
   return h("section", { "aria-label": "Chercher une recette" }, parts);
+}
+
+/** Recettes du carnet qui contiennent tous ces ingrédients (ou mots), accents et pluriels ignorés. */
+function carnetMatches(terms) {
+  const fold = (t) => foldChars(String(t || "").replace(/œ/gi, "oe").replace(/æ/gi, "ae")).replace(/(?<=[a-z]{3})(s|x)\b/g, "");
+  const words = terms.flatMap((t) => fold(t).split(/\s+/)).filter((w) => w.length > 2 && !/^(avec|sans|pour|les|des|aux)$/.test(w));
+  if (!words.length) return [];
+  return state.recipes.filter((r) => {
+    const text = fold(`${r.title} ${r.ingredients.map((i) => i.name || i.raw || "").join(" ")}`);
+    return words.every((w) => text.includes(w));
+  }).sort((a, b) => (b.my?.stars || 0) - (a.my?.stars || 0));
 }
 
 function sourcesText() {
@@ -3474,6 +3534,159 @@ async function openShare(recipe) {
   $("#share-title", dlg)?.focus?.();
 }
 
+/* ════════════ Prise en main (premier lancement) ════════════ */
+const EXAMPLE_RECIPE = {
+  title: "Crêpes de grand-mère", siteName: "Exemple", example: true, servings: 4, prepTimeMin: 10, cookTimeMin: 20,
+  ingredients: ["250 g de farine", "4 œufs", "50 cl de lait", "50 g de beurre fondu", "1 pincée de sel", "1 sachet de sucre vanillé"],
+  steps: [
+    "Dans un saladier, mélangez la farine, le sel et le sucre vanillé.",
+    "Creusez un puits, cassez-y les œufs et fouettez en ajoutant le lait petit à petit, jusqu'à une pâte lisse.",
+    "Ajoutez le beurre fondu et laissez reposer la pâte 30 minutes.",
+    "Faites chauffer une poêle légèrement beurrée et versez une petite louche de pâte.",
+    "Laissez cuire 1 minute, retournez la crêpe et laissez cuire encore 1 minute de l'autre côté.",
+  ],
+};
+const Onboarding = {
+  shouldShow() {
+    if (IS_OLD_HOST || store.get("zbc.onboarded", false)) return false;
+    if (state.recipes.length) { store.set("zbc.onboarded", true); return false; } // déjà utilisateur
+    return true;
+  },
+  async addExample() {
+    const r = { ...EXAMPLE_RECIPE, ingredients: EXAMPLE_RECIPE.ingredients.map((l) => ZBC.parseIngredient(l)), steps: EXAMPLE_RECIPE.steps.map((t) => ({ text: t })) };
+    return saveRecipe(r, LOCAL_BOOK);
+  },
+  show() {
+    const slides = [
+      [recipeShotIcon(), "Photographiez ou collez une recette", "Fiche papier, cahier, capture, e-mail ou lien : elle devient une recette claire, à modifier."],
+      [h("span", { class: "ob-icon" }, icon("bookmark")), "Elle arrive dans votre carnet", "Classée, notée, partagée avec vos proches, et disponible même sans réseau."],
+      [clocheIcon(), "Cuisinez pas à pas", "Une étape à la fois, avec les ingrédients de l'étape, les minuteurs et l'écran qui reste allumé."],
+    ];
+    let i = 0;
+    const box = h("div", { class: "ob-box", role: "dialog", "aria-modal": "true", "aria-label": "Bienvenue dans Let Us Cook" });
+    const el = h("div", { class: "progress-overlay ob" }, box);
+    const finish = async (tryExample) => {
+      store.set("zbc.onboarded", true);
+      el.remove(); ScrollLock.unlock();
+      if (tryExample) {
+        const r = await this.addExample();
+        go(`#/r/${encodeURIComponent(r.id)}`);
+        setTimeout(() => toast("Touchez « Commencer à cuisiner » pour essayer"), 700);
+      }
+    };
+    const draw = () => {
+      const [ic, title, text] = slides[i];
+      const last = i === slides.length - 1;
+      box.replaceChildren(
+        h("div", { class: "ob-art" }, ic),
+        h("h2", {}, title), h("p", { class: "po-sub" }, text),
+        h("div", { class: "ob-dots", "aria-hidden": "true" }, ...slides.map((_, j) => h("span", { class: j === i ? "on" : "" }))),
+        last ? h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => finish(true) }, "Essayer avec une recette d'exemple")
+             : h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => { i++; draw(); } }, "Suivant"),
+        h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => finish(false) }, last ? "Commencer sans exemple" : "Passer"));
+    };
+    draw();
+    document.body.append(el);
+    ScrollLock.lock();
+  },
+};
+
+/* ════════════ Partager en image (carte de la recette, pour WhatsApp, Messages…) ════════════ */
+function loadImageForCanvas(src) {
+  return new Promise((ok) => {
+    if (!src) return ok(null);
+    const img = new Image();
+    if (!/^data:/.test(src) && !src.startsWith(location.origin)) img.crossOrigin = "anonymous"; // sinon le dessin ne pourrait pas être exporté
+    img.onload = () => ok(img.naturalWidth ? img : null);
+    img.onerror = () => ok(null);
+    img.src = src;
+    setTimeout(() => ok(null), 8000);
+  });
+}
+async function recipeImageCard(recipe) {
+  const W = 1080, H = 1350, P = 70;
+  // couleurs et polices du thème, résolues par le navigateur (les variables CSS renvoient parfois « var(…) »)
+  const probe = h("span", { style: "position:absolute;visibility:hidden" });
+  document.body.append(probe);
+  const col = (n, d) => { probe.style.color = ""; probe.style.color = `var(${n})`; return getComputedStyle(probe).color || d; };
+  const fam = (n, d) => { probe.style.fontFamily = ""; probe.style.fontFamily = `var(${n})`; return getComputedStyle(probe).fontFamily || d; };
+  const bg = col("--bg", "#1f2a26"), ink = col("--ink", "#f3efe4"), muted = col("--muted", "#b9b3a6"), accent = col("--accent", "#e8b84a"), surface = col("--surface", "#283530");
+  const head = fam("--head", "Georgia, serif"), sans = fam("--rounded", "-apple-system, system-ui, sans-serif");
+  probe.remove();
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  let g = c.getContext("2d");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  let y = 0;
+  const photo = await loadImageForCanvas(safeImageUrl(recipe.image));
+  if (photo) { // photo en haut, recadrée
+    const ph = 560, r = Math.max(W / photo.naturalWidth, ph / photo.naturalHeight);
+    const w = photo.naturalWidth * r, hh = photo.naturalHeight * r;
+    g.save(); g.beginPath(); g.rect(0, 0, W, ph); g.clip();
+    g.drawImage(photo, (W - w) / 2, (ph - hh) / 2, w, hh); g.restore();
+    y = ph;
+  }
+  const lines = (text, font, maxW, maxLines) => {
+    g.font = font;
+    const out = []; let cur = "";
+    for (const word of String(text).split(/\s+/)) {
+      const t = cur ? `${cur} ${word}` : word;
+      if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = word; } else cur = t;
+    }
+    if (cur) out.push(cur);
+    if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/\s*\S*$/, "…"); }
+    return out;
+  };
+  y += 70;
+  g.fillStyle = ink; g.textBaseline = "alphabetic";
+  for (const l of lines(recipe.title || "Recette", `600 62px ${head}`, W - 2 * P, 3)) { g.fillText(l, P, y + 50); y += 74; }
+  const meta = [totalMinutes(recipe) != null && `⏱ ${formatMinutes(totalMinutes(recipe))}`, recipe.servings && `👥 ${recipe.servings} pers.`, recipe.chef && `Chef ${recipe.chef}`].filter(Boolean).join("   ·   ");
+  if (meta) { g.font = `600 32px ${sans}`; g.fillStyle = muted; g.fillText(meta, P, y + 30); y += 56; }
+  y += 24;
+  g.fillStyle = accent; g.font = `700 34px ${sans}`; g.fillText("Ingrédients", P, y + 30); y += 62;
+  const footerTop = H - 120;
+  const ings = recipe.ingredients.map((i) => String(i.raw || [i.qty, i.unit, i.name].filter(Boolean).join(" ")).trim()).filter(Boolean);
+  const room = Math.max(1, Math.floor((footerTop - 20 - y) / 46));
+  const shown = ings.length > room ? ings.slice(0, room - 1) : ings;
+  g.font = `500 32px ${sans}`;
+  for (const t of shown) {
+    g.fillStyle = accent; g.beginPath(); g.arc(P + 8, y + 19, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = ink; g.fillText(lines(t, `500 32px ${sans}`, W - 2 * P - 34, 1)[0] || "", P + 30, y + 30); y += 46;
+  }
+  if (ings.length > shown.length) { g.fillStyle = muted; g.fillText(`+ ${ings.length - shown.length} autres ingrédients`, P + 30, y + 30); y += 46; }
+  let out = c, ft = footerTop;
+  if (!photo) { // pas de photo : carte moins haute, sans grand vide
+    const contentH = Math.min(footerTop, Math.max(760, y + 50));
+    out = document.createElement("canvas"); out.width = W; out.height = contentH + (H - footerTop);
+    out.getContext("2d").drawImage(c, 0, 0, W, contentH, 0, 0, W, contentH);
+    g = out.getContext("2d"); ft = contentH;
+  }
+  g.fillStyle = surface; g.fillRect(0, ft, W, out.height - ft);
+  g.fillStyle = accent; g.font = `600 40px ${head}`; g.fillText("Let Us Cook", P, ft + 72);
+  g.fillStyle = muted; g.font = `500 26px ${sans}`;
+  const site = "letuscook.letusgeek.com"; g.fillText(site, W - P - g.measureText(site).width, ft + 70);
+  return new Promise((ok, ko) => { try { out.toBlob((b) => (b ? ok(b) : ko(new Error("image"))), "image/png"); } catch (e) { ko(e); } });
+}
+async function shareAsImage(recipe) {
+  toast("Préparation de l'image…");
+  let blob;
+  try { blob = await recipeImageCard(recipe); } catch { return toast("L'image n'a pas pu être créée."); }
+  const name = `${foldChars(recipe.title || "recette").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "recette"}.png`;
+  const file = new File([blob], name, { type: "image/png" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: recipe.title }); return; }
+  } catch (e) { if (e && e.name === "AbortError") return; }
+  // pas de partage de fichier ici : l'image s'affiche, appui long pour l'enregistrer ou la partager
+  const url = URL.createObjectURL(blob);
+  const dlg = h("dialog", { class: "share-dlg", "aria-label": "Image de la recette" },
+    h("img", { src: url, alt: `Recette : ${recipe.title}`, style: "width:100%;border-radius:14px;display:block" }),
+    h("p", { class: "site-help" }, "Appui long sur l'image pour l'enregistrer ou la partager."),
+    h("a", { class: "btn primary", href: url, download: name, style: "width:100%;margin-top:6px" }, icon("image"), "Enregistrer l'image"),
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: () => dlg.close() }, "Fermer"));
+  dlg.addEventListener("close", () => { dlg.remove(); URL.revokeObjectURL(url); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 /** Ouverture d'un lien de partage : la recette s'affiche, prête à être enregistrée. */
 async function openSharedLink(code) {
   try {
@@ -3706,21 +3919,50 @@ function renderCarnet() {
   const folderTools = sel && h("div", { class: "folder-tools" },
     h("button", { type: "button", class: "link-btn", onclick: () => renameFolder(cur, sel) }, "Renommer le dossier"),
     h("button", { type: "button", class: "link-btn", onclick: () => removeFolder(cur, sel) }, "Supprimer le dossier"));
-  const match = (r, ql) => `${r.title} ${r.siteName || ""} ${r.folder || ""} ${r.ingredients.map((i) => i.name).join(" ")} ${r.my?.text || ""}`.toLowerCase().includes(ql);
-  const q = state.query.trim().toLowerCase();
-  const list = q ? inFolder.filter((r) => match(r, q)) : inFolder;
+  // Recherche (titre, ingrédient, notes) : chaque mot doit se trouver, accents et pluriels ignorés
+  const fold = (t) => foldChars(String(t || "").replace(/œ/gi, "oe").replace(/æ/gi, "ae")).replace(/(?<=[a-z]{3})(s|x)\b/g, "");
+  const match = (r, ql) => {
+    const text = fold(`${r.title} ${r.siteName || ""} ${r.folder || ""} ${r.chef || ""} ${r.ingredients.map((i) => i.name || i.raw || "").join(" ")} ${r.my?.text || ""}`);
+    return fold(ql).split(/\s+/).filter(Boolean).every((w) => text.includes(w));
+  };
+  const lastCooked = (r) => (Array.isArray(r.my?.cooked) && r.my.cooked.length ? [...r.my.cooked].sort().pop() : "");
+  const ago = (d) => (Date.now() - new Date(d).getTime()) / 86400000;
+  const FILTERS = [
+    ["rapide", "⏱ ≤ 30 min", (r) => { const t = totalMinutes(r); return t != null && t <= 30; }],
+    ["top", "★ Mes mieux notées", (r) => (r.my?.stars || 0) >= 4],
+    ["jamais", "Jamais faites", (r) => !lastCooked(r)],
+    ["oubli", "Pas faites depuis 2 mois", (r) => { const d = lastCooked(r); return d && ago(d) > 60; }],
+  ];
+  const apply = () => {
+    const ql = state.query.trim();
+    const f = FILTERS.find(([id]) => id === state.carnetFilter);
+    let out = inFolder.filter((r) => (!ql || match(r, ql)) && (!f || f[2](r)));
+    if (state.carnetFilter === "top") out = out.sort((a, b) => (b.my?.stars || 0) - (a.my?.stars || 0));
+    if (state.carnetFilter === "oubli") out = out.sort((a, b) => lastCooked(a).localeCompare(lastCooked(b)));
+    return out;
+  };
+  const list = apply();
+  const emptyMsg = () => h("p", { class: "empty" }, sel && !state.query.trim() && !state.carnetFilter
+    ? `Le dossier « ${sel} » est vide : ouvrez une recette et touchez « Classer ».` : "Aucune recette ne correspond.");
   const cards = h("div", { class: "cards" }, list.map(recipeCard));
-  const search = inBook.length > 4 && h("input", {
-    class: "input search", type: "search", placeholder: "Rechercher (titre, ingrédient…)", value: state.query, "aria-label": "Rechercher",
-    oninput: (e) => {
-      state.query = e.target.value;
-      const ql = state.query.trim().toLowerCase();
-      const filtered = ql ? inFolder.filter((r) => match(r, ql)) : inFolder;
-      cards.replaceChildren(...(filtered.length ? filtered.map(recipeCard) : [h("p", { class: "empty" }, "Aucune recette ne correspond.")]));
-    },
+  const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(recipeCard) : [emptyMsg()])); };
+  const search = h("input", {
+    class: "input search", type: "search", placeholder: "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
+    oninput: (e) => { state.query = e.target.value; refresh(); },
   });
-  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search,
-    list.length ? cards : h("p", { class: "empty" }, sel && !q ? `Le dossier « ${sel} » est vide : ouvrez une recette et touchez « Classer ».` : "Aucune recette ne correspond."));
+  const filterRow = h("div", { class: "book-chips filter-chips", role: "group", "aria-label": "Filtres" },
+    ...FILTERS.map(([id, label, fn]) => {
+      const n = inFolder.filter(fn).length;
+      return n || state.carnetFilter === id ? h("button", { type: "button", class: "book-chip filter-chip", "aria-pressed": String(state.carnetFilter === id),
+        onclick: (e) => {
+          state.carnetFilter = state.carnetFilter === id ? "" : id;
+          filterRow.querySelectorAll(".filter-chip").forEach((b) => b.setAttribute("aria-pressed", "false"));
+          if (state.carnetFilter) e.currentTarget.setAttribute("aria-pressed", "true");
+          refresh();
+        } }, h("span", {}, label), h("small", {}, String(n))) : null;
+    }));
+  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search, filterRow,
+    list.length ? cards : h("div", { class: "cards" }, emptyMsg()));
 }
 
 /** Vignette : l'initiale s'affiche tant que la photo charge ; la photo la remplace dès qu'elle est prête. */
@@ -4965,6 +5207,7 @@ function renderRecipe(recipe, { saved }) {
     h("button", { class: "icon-btn", "aria-label": "Retour", onclick: () => go(saved ? "#/carnet" : state.returnTo || "#/") }, icon("back")),
     h("span", { class: "spacer" }),
     h("button", { class: "icon-btn", "aria-label": "Nouveau minuteur", title: "Minuteur", onclick: () => askFreeTimer(recipe) }, icon("clock")),
+    h("button", { class: "icon-btn text-size-btn", "aria-label": "Taille du texte", title: "Taille du texte", onclick: () => TextSize.cycle() }, h("span", { "aria-hidden": "true" }, "Aa")),
     h("button", { class: "icon-btn", "aria-label": "Partager la recette", onclick: () => openShare(recipe) }, icon("share")),
     saved
       ? h("button", { class: "icon-btn fav on", "aria-label": `Retirer du carnet « ${Books.get(bookOf(recipe))?.name || "Mon carnet"} »`, title: "Retirer du carnet",
@@ -5111,6 +5354,15 @@ function renderRecipe(recipe, { saved }) {
     const btn = h("button", { class: "step", type: "button", onclick: () => setActive(activeStep === i ? -1 : i) },
       h("span", { class: "n", "aria-hidden": "true" }, String(i + 1)),
       h("span", { class: "t" }, h("span", { class: "sr-only" }, `Étape ${i + 1} : `), ...stepTextNodes(step, i)));
+    // ingrédients de l'étape, regroupés sous le texte (quantités ajustées au nombre de personnes)
+    const used = [...new Map((stepMarks[i] || []).map((m) => [m.idx, recipe.ingredients[m.idx]])).values()].filter(Boolean);
+    if (used.length) {
+      btn.querySelector(".t").append(h("span", { class: "step-ings" }, ...used.map((ing) => {
+        const q = h("b", {}, stepQtyLabel(ing, factor()));
+        stepQtyEls.push({ el: q, ing });
+        return h("span", { class: "step-ing" }, q, " ", String(ing.name || ing.raw || "").replace(/^\s*(de |d['’])/i, ""));
+      })));
+    }
     stepButtons.push(btn);
     stepNodes.push(h("li", {}, btn, stepTimerChips(step, i, recipe)));
   });
@@ -5534,6 +5786,7 @@ function openSettings(section) {
   try { code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
   $("#set-code").value = code;
   $("#set-expert").checked = isExpert();
+  $("#set-textsize").value = TextSize.get();
   document.querySelectorAll("#settings .relay-group").forEach((g) => { g.hidden = !!(ZBC.APP && ZBC.APP.key); }); // app App Store : relais intégré
   try {
     $("#set-ai-key").value = localStorage.getItem(ZBC.USER_AI_KEY) || "";
@@ -5755,6 +6008,7 @@ syncThemeColor();
   if (tr) return Transfer.receive(tr[1]);
   if (Transfer.maybeFetchFromOld()) return;
   try { const t = sessionStorage.getItem("zbc.transferToast"); if (t) { sessionStorage.removeItem("zbc.transferToast"); setTimeout(() => toast(t), 600); } } catch { /* */ }
+  if (Onboarding.shouldShow()) setTimeout(() => Onboarding.show(), 500);
   Sync.schedule(1500);
   Timers.load();
   route();
