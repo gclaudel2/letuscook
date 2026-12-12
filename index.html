@@ -352,8 +352,13 @@
   .mode-line .link-btn { color: var(--accent); font-weight: 650; text-decoration: underline; }
   .web-block { margin-top: 26px; }
   .text-block { margin-top: 26px; }
+  body.concise .x { display: none !important; }
+  .switch-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  .switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+  .is-busy { opacity: .45; pointer-events: none; transition: opacity .2s; }
   .text-recipe { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.4; }
-  .text-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .text-actions { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
+  .text-actions .btn { margin: 0; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
   .text-actions .btn.primary { flex: 1; }
   .web-block .or, .text-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
   .web-block .or::before, .web-block .or::after, .text-block .or::before, .text-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
@@ -904,7 +909,7 @@ window.applyTheme = function (name) {
         <option value="etoile">Table étoilée</option>
         <option value="marche">Marché frais</option>
       </select>
-      <p>Le changement s'applique tout de suite.</p>
+      <p class="x">Le changement s'applique tout de suite.</p>
     </div>
     </section>
 
@@ -920,7 +925,7 @@ window.applyTheme = function (name) {
     </div>
     <div class="group" id="ai-group" hidden>
       <label class="field-label" for="set-ai-key">Gemini, avec votre clé <small class="muted-inline">facultatif</small></label>
-      <p>Avec votre propre clé Gemini (gratuite chez Google), Let Us Cook lit aussi les pages de recettes difficiles et les recettes manuscrites en photo, et lit les étapes avec une voix naturelle.</p>
+      <p class="x">Avec votre propre clé Gemini (gratuite chez Google), Let Us Cook lit aussi les pages de recettes difficiles et les recettes manuscrites en photo, et lit les étapes avec une voix naturelle.</p>
       <input class="input" id="set-ai-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Votre clé Gemini (AIza… ou AQ.…)">
       <label class="ai-consent"><input type="checkbox" id="set-ai-consent">
         <span>J'accepte que, quand j'utilise l'IA, le texte des pages de recettes, mes photos de recettes et les étapes à lire soient envoyés à <strong>Google (Gemini)</strong> avec ma clé, via le relais Let Us Cook qui ne les conserve pas.</span></label>
@@ -929,7 +934,7 @@ window.applyTheme = function (name) {
         <a class="btn" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="flex:1">Obtenir une clé</a>
       </div>
       <p id="ai-status" role="status"></p>
-      <p id="ai-web-note" hidden>Sur la version web, la clé est facultative : sans elle, Gemini utilise l'IA du relais Let Us Cook (si votre code d'accès le permet). Avec elle, c'est votre propre quota Google qui est utilisé.</p>
+      <p class="x" id="ai-web-note" hidden>Sur la version web, la clé est facultative : sans elle, Gemini utilise l'IA du relais Let Us Cook (si votre code d'accès le permet). Avec elle, c'est votre propre quota Google qui est utilisé.</p>
       <p>Il faut avoir 18 ans pour créer une clé. Avec une clé gratuite, Google peut utiliser ces contenus pour améliorer ses services. Votre clé reste sur ce téléphone ; videz le champ pour arrêter d'utiliser l'IA.</p>
     </div>
     <div class="group" id="gift-group" hidden>
@@ -952,12 +957,12 @@ window.applyTheme = function (name) {
     <details class="group fold">
       <summary class="field-label">Sites interrogés <small id="sites-count" class="muted-inline"></small></summary>
       <div id="sites-manager"></div>
-      <p>Les sites désactivés ne sont pas interrogés. Ces choix sont enregistrés sur cet appareil.</p>
+      <p class="x">Les sites désactivés ne sont pas interrogés. Ces choix sont enregistrés sur cet appareil.</p>
     </details>
     <details class="group fold" id="fold-chefs">
       <summary class="field-label">Recettes de chefs</summary>
       <div id="chef-index"></div>
-      <p>Ces sites n'ont pas de moteur de recherche : l'appli parcourt leurs recettes une fois par semaine et les garde sur cet appareil, pour les retrouver instantanément.</p>
+      <p class="x">Ces sites n'ont pas de moteur de recherche : l'appli parcourt leurs recettes une fois par semaine et les garde sur cet appareil, pour les retrouver instantanément.</p>
     </details>
     </section>
 
@@ -970,7 +975,10 @@ window.applyTheme = function (name) {
         <option value="normale">Normale</option>
         <option value="forte">Forte : réagit aux gestes plus lointains</option>
       </select>
-      <p>Si l'étape avance toute seule quand vous bougez dans la cuisine, choisissez « Faible ».</p>
+      <p class="x">Si l'étape avance toute seule quand vous bougez dans la cuisine, choisissez « Faible ».</p>
+    </div>
+    <div class="group">
+      <label class="switch-row"><input type="checkbox" id="set-expert"> <span><strong>Mode expert</strong><br><small class="muted-inline">Explications détaillées et journal de l'analyse</small></span></label>
     </div>
     <div class="group">
       <span class="field-label">Mon carnet</span>
@@ -979,12 +987,12 @@ window.applyTheme = function (name) {
         <button type="button" class="btn" id="btn-import" style="flex:1">Importer</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
-      <p id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
+      <p class="x" id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
     </div>
     <div class="group relay-group">
       <label class="field-label" for="set-code">Code d'accès</label>
       <input class="input" id="set-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code fourni avec l'appli">
-      <p>Laissez vide si le relais n'exige pas de code, ou si le code est déjà prévu par l'appli.</p>
+      <p class="x">Laissez vide si le relais n'exige pas de code, ou si le code est déjà prévu par l'appli.</p>
     </div>
     </section>
     <p class="version" id="settings-version"></p>
@@ -995,20 +1003,31 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.50.0"></script>
-<script src="extracteur.js?v=2.50.0"></script>
+<script src="config.js?v=2.51.0"></script>
+<script src="extracteur.js?v=2.51.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.50.0";
+const APP_VERSION = "2.51.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Analyser */
 const ANALYSIS_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
+/* Mode expert (réglages) : sinon l'appli reste concise (pas d'explications détaillées ni de journal). */
+const EXPERT_KEY = "zbc.expert";
+const isExpert = () => { try { return localStorage.getItem(EXPERT_KEY) === "1"; } catch { return false; } };
+const applyExpert = () => document.body.classList.toggle("concise", !isExpert());
+applyExpert();
+document.addEventListener("change", (e) => {
+  if (e.target?.id !== "set-expert") return;
+  try { localStorage.setItem(EXPERT_KEY, e.target.checked ? "1" : "0"); } catch { /* */ }
+  applyExpert(); renderAnalysisChoice();
+  if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome();
+});
 const ANALYSIS_DESC = {
   none: "Lecture directe sur le téléphone : idéal pour les textes imprimés et les sites bien construits.",
   apple: `L'IA intégrée ${ANDROID ? "au téléphone (Gemini Nano)" : "à l'iPhone (Apple Intelligence)"} remet la recette au propre, même une vieille fiche manuscrite : gratuite, hors ligne, rien ne quitte votre téléphone.`,
@@ -2350,23 +2369,24 @@ function renderExtractPanel() {
     notReady: "Apple Intelligence se télécharge sur votre iPhone : elle sera bientôt proposée dans les réglages.",
     oldApp: "Installez la dernière version de l'app depuis TestFlight pour profiter de l'IA de l'iPhone.",
   })[ZBC.APPLE_AI_STATUS];
-  const photo = h("div", { class: "photo-hero" },
+  const busy = (active) => state.loading && !active ? " is-busy" : "";
+  const photo = h("div", { class: "photo-hero" + busy(state.loadingPhoto) },
     h("div", { class: "ph-icon", "aria-hidden": "true" }, icon("camera")),
-    h("h2", {}, "Scan d'une photo"),
-    h("p", {}, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
+    h("h2", {}, "Photo d'une recette"),
+    h("p", { class: "x" }, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
       state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Photo ou image"]),
     photoInput,
-    h("p", { class: "hint" }, "Prenez la photo ou choisissez une image enregistrée (capture, photo reçue). Plusieurs images si la recette tient sur 2 pages."),
+    h("p", { class: "hint x" }, "Prenez la photo ou choisissez une image enregistrée (capture, photo reçue). Plusieurs images si la recette tient sur 2 pages."),
     h("div", { class: "mode-line" },
       h("span", {}, "Lecture : ", h("strong", {}, ANALYSIS_LABEL[mode])),
       h("button", { class: "link-btn", type: "button", onclick: () => openSettings("ia") }, "Changer")),
     appleHint && h("p", { class: "hint" }, appleHint));
   const textArea = h("textarea", {
-    class: "input text-recipe", id: "text-recipe", rows: 5, placeholder: "Collez ici la recette copiée depuis un e-mail ou une note…",
+    class: "input text-recipe", id: "text-recipe", rows: 5, disabled: state.loading, placeholder: "Collez ici la recette copiée depuis un e-mail ou une note…",
     oninput: (e) => { state.lastText = e.target.value; },
   }, state.lastText || "");
-  const textBlock = h("div", { class: "text-block" },
+  const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
     h("div", { class: "or" }, h("span", {}, "ou depuis un e-mail ou une note")),
     h("label", { class: "field-label", for: "text-recipe" }, "Texte de la recette"),
     textArea,
@@ -2380,7 +2400,7 @@ function renderExtractPanel() {
       }, icon("paste"), "Coller"),
       h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => runTextExtraction(textArea.value) },
         state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
-    h("p", { class: "hint" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la."));
+    h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la."));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
@@ -2389,7 +2409,7 @@ function renderExtractPanel() {
     state.lastError && h("div", { class: "notice error", role: "alert" }, state.lastError),
     retryMode && h("button", {
       class: "btn retry-photo", type: "button",
-      onclick: () => { ZBC.setAnalysisMode(retryMode); if (state.lastPhotos) runPhotoExtraction(state.lastPhotos); else runExtraction(state.lastUrl); },
+      onclick: () => { if (state.lastPhotos) runPhotoExtraction(state.lastPhotos, retryMode); else { ZBC.setAnalysisMode(retryMode); runExtraction(state.lastUrl); } },
     }, icon(state.lastPhotos ? "camera" : "refresh"), `Réessayer avec ${retryMode === "gemini" ? "Gemini" : `l'${LOCAL_AI}`}`),
     state.lastError && state.lastPhotos && state.keptPhotos?.photos?.length && h("button", {
       class: "btn retry-photo", type: "button", onclick: keepPhotoOnly,
@@ -2397,8 +2417,8 @@ function renderExtractPanel() {
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
     textBlock,
-    h("div", { class: "web-block" }, h("div", { class: "or" }, h("span", {}, "ou depuis un site de recettes")), form),
-    h("p", { class: "hint" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
+    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, h("div", { class: "or" }, h("span", {}, "ou depuis un site de recettes")), form),
+    h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
 }
@@ -2413,7 +2433,7 @@ function logLine(entry) {
 }
 function renderLog() {
   if (!state.log.length) return null;
-  return h("div", { class: "log", "aria-live": "polite" },
+  return h("div", { class: "log x", "aria-live": "polite" },
     h("div", { class: "log-title" }, state.loading ? "Extraction en cours" : "Journal de la dernière extraction"),
     h("ol", { id: "extract-log" }, state.log.map(logLine)));
 }
@@ -2832,7 +2852,7 @@ function renderSearchPanel() {
   );
 
   const parts = [form];
-  if (!S.q && !S.results.length) parts.push(h("p", { class: "hint paste-hint" }, "Astuce : copiez une recette (lien, photo, ou texte d'un e-mail ou d'une note) puis touchez 📋 : elle devient une fiche recette."));
+  if (!S.q && !S.results.length) parts.push(h("p", { class: "hint paste-hint x" }, "Astuce : copiez une recette (lien, photo, ou texte d'un e-mail ou d'une note) puis touchez 📋 : elle devient une fiche recette."));
   if (S.mood) {
     parts.push(h("div", { class: "faim-banner" },
       h("div", {}, h("strong", {}, "Donne-moi faim"), h("small", {}, faimSummary(S.mood))),
@@ -2842,7 +2862,7 @@ function renderSearchPanel() {
   } else if (!S.results.length && !S.loading) {
     parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
       h("span", { class: "faim-emoji" }, "📷"),
-      h("span", {}, h("strong", {}, "Scan d'une photo"), h("small", {}, "Recette papier ou capture : à modifier et partager.")),
+      h("span", {}, h("strong", {}, "Photo d'une recette"), h("small", { class: "x" }, "Recette papier ou capture : à modifier et partager.")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
       h("span", { class: "faim-emoji" }, "🍽️"),
@@ -4368,12 +4388,12 @@ function reanalyzePhotos(recipe, saved) {
   const box = h("div", { class: "analysis-choice", role: "radiogroup", "aria-label": "Lecture" });
   const draw = () => box.replaceChildren(...modes.map((m) => h("button", {
     type: "button", class: "an-opt", role: "radio", "aria-checked": String(m === mode), onclick: () => { mode = m; draw(); },
-  }, h("span", { class: "an-dot", "aria-hidden": "true" }), h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]), h("span", {}, ANALYSIS_DESC[m])))));
+  }, h("span", { class: "an-dot", "aria-hidden": "true" }), h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]), h("span", { class: "x" }, ANALYSIS_DESC[m])))));
   draw();
   const close = () => dlg.close();
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "ra-title" },
     h("h2", { id: "ra-title", tabindex: "-1" }, "Relire la photo"),
-    h("p", { class: "hint", style: "margin-top:4px" }, "La recette est relue à partir de la photo d'origine. Vos notes sont gardées, et vous pourrez revenir à la version actuelle."),
+    h("p", { class: "hint x", style: "margin-top:4px" }, "La recette est relue à partir de la photo d'origine. Vos notes sont gardées, et vous pourrez revenir à la version actuelle."),
     box,
     h("button", { type: "button", class: "btn primary", style: "width:100%;margin-top:16px", onclick: () => { close(); runReanalysis(recipe, saved, mode); } }, icon("refresh"), "Relire la recette"),
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
@@ -5238,7 +5258,7 @@ function renderAnalysisChoice() {
     onclick: () => { ZBC.setAnalysisMode(m); renderAnalysisChoice(); if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); },
   }, h("span", { class: "an-dot", "aria-hidden": "true" }),
     h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]),
-      h("span", {}, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite." : ANALYSIS_DESC[m])))));
+      h("span", { class: "x" }, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite." : ANALYSIS_DESC[m])))));
   // Clé Gemini et IA offerte : affichées seulement quand Gemini est choisi
   const gem = cur === "gemini";
   $("#ai-group").hidden = !gem;                 // clé personnelle : app et version web
@@ -5250,6 +5270,7 @@ function openSettings(section) {
   let code = "";
   try { code = localStorage.getItem(ZBC.ACCESS_CODE_KEY) || ""; } catch { /* */ }
   $("#set-code").value = code;
+  $("#set-expert").checked = isExpert();
   document.querySelectorAll("#settings .relay-group").forEach((g) => { g.hidden = !!(ZBC.APP && ZBC.APP.key); }); // app App Store : relais intégré
   try {
     $("#set-ai-key").value = localStorage.getItem(ZBC.USER_AI_KEY) || "";

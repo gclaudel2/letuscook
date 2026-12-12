@@ -44,6 +44,12 @@
   const ANALYSIS_KEY = "zbc.analysis";
   function analysisMode() {
     const modes = analysisModes();
+    // IA du téléphone détectée pour la première fois : elle devient le choix par défaut (on peut ensuite changer)
+    if (modes.includes("apple")) {
+      try {
+        if (!localStorage.getItem("zbc.analysis.localSeen")) { localStorage.setItem("zbc.analysis.localSeen", "1"); localStorage.removeItem(ANALYSIS_KEY); }
+      } catch { /* */ }
+    }
     let m; try { m = localStorage.getItem(ANALYSIS_KEY); } catch { /* */ }
     if (m && modes.includes(m)) return m;
     return modes.includes("apple") ? "apple" : modes.includes("gemini") ? "gemini" : "none";
