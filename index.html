@@ -865,6 +865,15 @@
   .btn.small { height: 42px; padding: 0 14px; font-size: 15px; border-radius: 12px; }
   .btn.primary-sm { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  /* Réglages : panneau ouvert au-dessus de la barre du bas, qui reste visible et utilisable */
+  #settings.sheet {
+    position: fixed; inset: 0 0 auto; z-index: 45; margin: 0 auto;
+    width: min(640px, 100%); max-height: none; height: calc(100dvh - 74px - var(--safe-bottom));
+    padding-top: calc(18px + env(safe-area-inset-top)); border-radius: 0 0 22px 22px;
+    box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
+  }
+  body:not(.has-tabbar) #settings.sheet { height: 100dvh; }
+  body.settings-open { overflow: hidden; }
   #settings-title:focus { outline: none; }
   dialog h2 { margin: 0 0 4px; font: var(--head-w) 26px/1.1 var(--head); }
   dialog .group { margin-top: 20px; }
@@ -1011,14 +1020,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.56.0"></script>
-<script src="extracteur.js?v=2.56.0"></script>
+<script src="config.js?v=2.56.1"></script>
+<script src="extracteur.js?v=2.56.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.56.0";
+const APP_VERSION = "2.56.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -2363,7 +2372,11 @@ function renderTabbar() {
   const unseen = state.recipes.filter((r) => r.unseen).length; // recettes ajoutées par d'autres, pas encore ouvertes
   const tab = (id, hash, iconName, label, extra) => h("button", {
     type: "button", class: "tabbar-btn", "aria-current": state.tab === id ? "page" : "false",
-    onclick: () => { if (state.tab === id && id === "recherche") resetHome(); else go(hash); },
+    onclick: () => {
+      const set = $("#settings");
+      if (set.open) set.close("save"); // réglages gardés, puis la page demandée
+      if (state.tab === id && id === "recherche") resetHome(); else go(hash);
+    },
   }, h("span", { class: "tabbar-icon" }, icon(iconName), extra), h("span", { class: "tabbar-label" }, label));
   bar.replaceChildren(
     tab("recherche", "#/", "home", "Accueil"),
@@ -2377,14 +2390,14 @@ function renderTabbar() {
 function renderExtractPanel() {
   const input = h("input", {
     class: "input", id: "url", type: "url", inputmode: "url", autocomplete: "off", autocapitalize: "off",
-    spellcheck: "false", enterkeyhint: "go", placeholder: "https://…", value: state.lastUrl,
+    spellcheck: "false", enterkeyhint: "go", placeholder: "Lien d'une recette (https://…)", "aria-label": "Adresse de la page", value: state.lastUrl,
   });
   const submit = h("button", { class: "btn primary", type: "submit", disabled: state.loading },
-    state.loading ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Extraction…"] : "Extraire la recette");
+    state.loading ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Extraction…"] : "Extraire");
 
   const canPaste = !!navigator.clipboard?.readText;
   const form = h("form", { onsubmit: onExtract, novalidate: true },
-    h("label", { class: "field-label", for: "url" }, "Adresse de la page"),
+    h("label", { class: "field-label x", for: "url" }, "Adresse de la page"),
     h("div", { class: "url-row" },
       input,
       canPaste && h("button", {
@@ -2427,13 +2440,13 @@ function renderExtractPanel() {
       h("button", { class: "link-btn", type: "button", onclick: () => openSettings("ia") }, "Changer")),
     appleHint && h("p", { class: "hint" }, appleHint));
   const textArea = h("textarea", {
-    class: "input text-recipe", id: "text-recipe", rows: 5, disabled: state.loading, placeholder: "Collez ici le texte ou l'image d'une recette (e-mail, note…)",
+    class: "input text-recipe", id: "text-recipe", rows: 3, disabled: state.loading, placeholder: "Collez un texte ou une image", "aria-label": "Texte ou image de la recette",
     oninput: (e) => { state.lastText = e.target.value; },
     onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); addTextPhoto(f); } },
   }, state.lastText || "");
   const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
-    h("div", { class: "or" }, h("span", {}, "ou depuis un e-mail ou une note")),
-    h("label", { class: "field-label", for: "text-recipe" }, "Texte ou image de la recette"),
+    h("div", { class: "or" }, h("span", {}, "ou un texte")),
+    h("label", { class: "field-label x", for: "text-recipe" }, "Texte ou image de la recette"),
     textArea,
     (state.textPhotos || []).length > 0 && h("div", { class: "text-photos" }, ...state.textPhotos.map((f, i) => h("span", { class: "tp-thumb" },
       h("img", { src: URL.createObjectURL(f), alt: `Image ${i + 1}` }),
@@ -2468,7 +2481,7 @@ function renderExtractPanel() {
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
     textBlock,
-    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, h("div", { class: "or" }, h("span", {}, "ou depuis un site de recettes")), form),
+    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, h("div", { class: "or" }, h("span", {}, "ou un lien")), form),
     h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
@@ -5497,7 +5510,10 @@ function openSettings(section) {
   $("#set-theme").value = currentTheme();
   renderChefIndex();
   const dlg = $("#settings");
-  if (typeof dlg.showModal === "function") dlg.showModal();
+  if (dlg.open) dlg.close();
+  dlg.classList.add("sheet");
+  if (typeof dlg.show === "function") dlg.show(); // non modal : la barre du bas reste utilisable
+  document.body.classList.add("settings-open");
   // Rien de présélectionné à l'ouverture (sinon l'iPhone déroule la première liste) : le focus va sur le titre
   const title = $("#settings-title");
   title.focus({ preventScroll: true });
@@ -5513,7 +5529,9 @@ $("#set-theme").addEventListener("change", (e) => {
   syncThemeColor();
   if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); // logo et slogan du nouveau thème, derrière les réglages
 });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#settings").open && !document.querySelector("dialog[open]:not(#settings)")) $("#settings").close(); });
 $("#settings").addEventListener("close", () => {
+  document.body.classList.remove("settings-open");
   if ($("#settings").returnValue !== "save") return;
   try {
     const code = $("#set-code").value;
