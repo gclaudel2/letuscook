@@ -1013,6 +1013,9 @@ window.applyTheme = function (name) {
       <p class="x">Si l'étape avance toute seule quand vous bougez dans la cuisine, choisissez « Faible ».</p>
     </div>
     <div class="group">
+      <button type="button" class="btn" id="btn-tuto" style="width:100%">Revoir le tuto de démarrage</button>
+    </div>
+    <div class="group">
       <label class="switch-row"><input type="checkbox" id="set-expert"> <span><strong>Mode expert</strong><br><small class="muted-inline">Explications détaillées et journal de l'analyse</small></span></label>
     </div>
     <div class="group">
@@ -1033,14 +1036,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.4"></script>
-<script src="extracteur.js?v=2.58.4"></script>
+<script src="config.js?v=2.58.5"></script>
+<script src="extracteur.js?v=2.58.5"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.4";
+const APP_VERSION = "2.58.5";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -3460,10 +3463,13 @@ const Onboarding = {
     return saveRecipe(r, LOCAL_BOOK);
   },
   show() {
+    const ic = (n) => h("span", { class: "ob-icon" }, icon(n));
     const slides = [
-      [recipeShotIcon(), "Photographiez ou collez une recette", "Fiche papier, cahier, capture, e-mail ou lien : elle devient une recette claire, à modifier."],
-      [h("span", { class: "ob-icon" }, icon("bookmark")), "Elle arrive dans votre carnet", "Classée, notée, partagée avec vos proches, et disponible même sans réseau."],
-      [clocheIcon(), "Cuisinez pas à pas", "Une étape à la fois, avec les ingrédients de l'étape, les minuteurs et l'écran qui reste allumé."],
+      [ic("home"), "Bienvenue dans Let Us Cook", "Vos recettes, claires et sans publicité. Voici l'essentiel en 5 étapes. Tout se fait avec la barre en bas de l'écran."],
+      [recipeShotIcon(), "Ajoutez une recette", "Touchez « Analyser » en bas, puis prenez en photo une fiche ou un livre, collez un texte, ou donnez le lien d'un site."],
+      [clocheIcon(), "Trouvez une idée", "Sur l'« Accueil », cherchez un plat ou un ingrédient. Pas d'idée ? Touchez « Donne-moi faim »."],
+      [ic("bookmark"), "Retrouvez-les dans votre carnet", "Le « Carnet » garde vos recettes, même sans réseau. Cherchez, filtrez, partagez-les avec vos proches."],
+      [ic("clock"), "Cuisinez pas à pas", "Ouvrez une recette et touchez « Commencer à cuisiner » : une étape à la fois, avec les minuteurs et l'écran qui reste allumé."],
     ];
     let i = 0;
     const box = h("div", { class: "ob-box", role: "dialog", "aria-modal": "true", "aria-label": "Bienvenue dans Let Us Cook" });
@@ -3472,7 +3478,7 @@ const Onboarding = {
       store.set("zbc.onboarded", true);
       el.remove(); ScrollLock.unlock();
       if (tryExample) {
-        const r = await this.addExample();
+        const r = state.recipes.find((x) => x.title === EXAMPLE_RECIPE.title) || await this.addExample();
         go(`#/r/${encodeURIComponent(r.id)}`);
         setTimeout(() => toast("Touchez « Commencer à cuisiner » pour essayer"), 700);
       }
@@ -3484,13 +3490,15 @@ const Onboarding = {
         h("div", { class: "ob-art" }, ic),
         h("h2", {}, title), h("p", { class: "po-sub" }, text),
         h("div", { class: "ob-dots", "aria-hidden": "true" }, ...slides.map((_, j) => h("span", { class: j === i ? "on" : "" }))),
-        last ? h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => finish(true) }, "Essayer avec une recette d'exemple")
+        h("p", { class: "sr-only" }, `Étape ${i + 1} sur ${slides.length}`),
+        last ? h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => finish(true) }, "Essayer avec un exemple")
              : h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => { i++; draw(); } }, "Suivant"),
-        h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => finish(false) }, last ? "Commencer sans exemple" : "Passer"));
+        h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => (i && !last ? (i--, draw()) : finish(false)) }, last ? "Terminer" : i ? "Retour" : "Passer le tuto"));
     };
     draw();
     document.body.append(el);
     ScrollLock.lock();
+    box.querySelector("button")?.focus();
   },
 };
 
@@ -5705,6 +5713,7 @@ function openSettings(section) {
   if (section === "chefs") { $("#fold-chefs").open = true; requestAnimationFrame(() => $("#fold-chefs").scrollIntoView({ block: "start" })); }
 }
 
+$("#btn-tuto").addEventListener("click", () => { $("#settings").close("save"); Onboarding.show(); });
 $("#set-gesture").addEventListener("change", (e) => store.set("zbc.gestureLevel", e.target.value)); // pris en compte tout de suite
 $("#set-theme").addEventListener("change", (e) => {
   store.set("zbc.theme", window.applyTheme(e.target.value));
