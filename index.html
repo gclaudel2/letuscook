@@ -695,7 +695,6 @@
   .hero.compact .brand .accent { margin-left: 0.25em; }
   .hero.compact .tagline { display: none; }
   .search-btn { width: 56px; padding: 0; flex: none; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .paste-btn { width: 56px; padding: 0; flex: none; }
   .paste-hint { margin: 8px 2px 0; font-size: 13.5px; }
   .sources { margin: -6px 2px 12px; font-size: 12px; color: var(--muted); }
   .search-status .sources { margin: 4px 0 0; }
@@ -1034,14 +1033,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.3"></script>
-<script src="extracteur.js?v=2.58.3"></script>
+<script src="config.js?v=2.58.4"></script>
+<script src="extracteur.js?v=2.58.4"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.3";
+const APP_VERSION = "2.58.4";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -2428,20 +2427,10 @@ function renderExtractPanel() {
   const submit = h("button", { class: "btn primary", type: "submit", disabled: state.loading },
     state.loading ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Extraction…"] : "Extraire");
 
-  const canPaste = !!navigator.clipboard?.readText;
   const form = h("form", { onsubmit: onExtract, novalidate: true },
     h("label", { class: "field-label x", for: "url" }, "Adresse de la page"),
     h("div", { class: "url-row" },
       input,
-      canPaste && h("button", {
-        class: "btn", type: "button", "aria-label": "Coller l'adresse",
-        onclick: async () => {
-          try {
-            const text = await navigator.clipboard.readText();
-            if (text) { input.value = text.trim(); form.requestSubmit(); }
-          } catch { toast("Collez l'adresse dans le champ (appui long › Coller)."); }
-        },
-      }, icon("paste")),
     ),
     submit,
   );
@@ -2486,18 +2475,9 @@ function renderExtractPanel() {
       h("button", { type: "button", class: "tp-del", "aria-label": "Retirer l'image", disabled: state.loading,
         onclick: () => { state.textPhotos.splice(i, 1); renderHome(); } }, "×")))),
     h("div", { class: "text-actions" },
-      canPaste && h("button", {
-        class: "btn", type: "button", disabled: state.loading,
-        onclick: async () => {
-          const img = await clipboardImage();
-          if (img) return addTextPhoto(img);
-          try { const t = await navigator.clipboard.readText(); if (t) { textArea.value = t; state.lastText = t; } else toast("Copiez d'abord un texte ou une image de recette."); }
-          catch { toast("Appui long dans le champ › Coller."); }
-        },
-      }, icon("paste"), "Coller"),
       h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => createFromTextBlock(textArea.value) },
         state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
-    h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la."));
+    h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la dans le champ (appui long › Coller)."));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
@@ -2515,7 +2495,7 @@ function renderExtractPanel() {
     renderLog(),
     textBlock,
     h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, h("div", { class: "or" }, h("span", {}, "ou un lien")), form),
-    h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici et touchez le bouton Coller."),
+    h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici : appui long dans le champ › Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
 }
@@ -2862,64 +2842,10 @@ function openPastedLink(url) {
   state.returnTo = "";
   openWithProgress(url, "");
 }
-/** Photo du presse-papiers lue par l'app (iPhone, Android) : marche aussi pour une image copiée depuis Notes, Photos… */
-function nativePastedImage() {
-  return new Promise((resolve) => {
-    const t = setTimeout(() => { window.LUC_pasteImage = null; resolve(null); }, 20000);
-    window.LUC_pasteImage = (b64, type) => {
-      clearTimeout(t); window.LUC_pasteImage = null;
-      if (!b64) return resolve(null);
-      try {
-        const bin = atob(b64); const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        resolve(new File([bytes], "photo-collee.jpg", { type: type || "image/jpeg" }));
-      } catch { resolve(null); }
-    };
-    Native.post({ type: "paste-image" });
-  });
-}
-
-/** Image copiée avant (Notes, Photos, mail…), ou null. */
-async function clipboardImage() {
-  if (Native && ZBC.APP?.pasteImage) { const f = await nativePastedImage(); if (f) return f; }
-  try {
-    if (navigator.clipboard?.read) {
-      for (const it of await navigator.clipboard.read()) {
-        const type = it.types.find((t) => t.startsWith("image/"));
-        if (type) return new File([await it.getType(type)], "photo-collee." + (type.split("/")[1] || "png"), { type });
-      }
-    }
-  } catch { /* */ }
-  return null;
-}
 /** Image dans un événement « paste », ou null. */
 const pastedImageFile = (data) => data && ([...(data.files || [])].find((f) => f.type.startsWith("image/"))
   || [...(data.items || [])].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).find(Boolean)) || null;
 
-/** Bouton « Coller » : lit le presse-papiers (photo d'abord, sinon texte). */
-async function pasteFromClipboard() {
-  if (Native && ZBC.APP?.pasteImage) { // app : c'est elle qui lit la photo du presse-papiers
-    const file = await nativePastedImage();
-    if (file) return analyzePastedPhoto(file);
-  }
-  try {
-    if (navigator.clipboard?.read) {
-      const items = await navigator.clipboard.read();
-      for (const it of items) {
-        const type = it.types.find((t) => t.startsWith("image/"));
-        if (type) { analyzePastedPhoto(new File([await it.getType(type)], "photo-collee." + (type.split("/")[1] || "png"), { type })); return; }
-      }
-    }
-    const text = (await navigator.clipboard?.readText?.()) || "";
-    const m = RECIPE_URL.exec(text);
-    if (m) return openPastedLink(m[1]);
-    if (looksLikeRecipeText(text)) return runTextExtraction(text);
-    if (text.trim()) { const q = $("#q"); if (q) q.value = text.trim().slice(0, 80); runSearch(text.trim().slice(0, 80)); return; }
-    toast("Le presse-papiers est vide : copiez une photo ou un lien de recette.");
-  } catch {
-    toast("Touchez le champ de recherche, puis appui long › Coller.");
-  }
-}
 // Photo collée n'importe où sur l'accueil ou l'onglet Analyser (hors champ de saisie)
 document.addEventListener("paste", (e) => {
   if (e.target.closest?.("input, textarea, [contenteditable]")) return;
@@ -3086,7 +3012,6 @@ function renderSearchPanel() {
   const form = h("form", { onsubmit: (e) => { e.preventDefault(); runSearch(input.value); }, novalidate: true, role: "search" },
     h("div", { class: "url-row" },
       input,
-      h("button", { class: "btn paste-btn", type: "button", "aria-label": "Coller une photo ou un lien de recette", title: "Coller", onclick: pasteFromClipboard }, icon("paste")),
       h("button", { class: "btn search-btn", type: "submit", "aria-label": "Chercher", disabled: S.loading && !S.results.length },
         S.loading && !S.results.length ? h("span", { class: "spinner", "aria-hidden": "true" }) : icon("search")),
     ),
