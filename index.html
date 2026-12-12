@@ -904,6 +904,17 @@
   dialog .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
   dialog .actions .btn { flex: 1; }
 
+  /* Animation de lancement : la cloche se soulève, la vapeur s'échappe */
+  #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; align-content: center; gap: 6px; background: var(--bg); transition: opacity .35s ease; }
+  #splash.out { opacity: 0; pointer-events: none; }
+  #splash svg { width: 150px; height: 150px; overflow: visible; }
+  #splash .sp-lid { transform-box: fill-box; transform-origin: left bottom; animation: sp-lift .9s cubic-bezier(.3,1.4,.5,1) .15s forwards; }
+  #splash .sp-st { opacity: 0; animation: sp-steam 1.3s ease-out forwards; }
+  #splash .sp-logo { margin: 0; font: var(--head-w) 34px/1 var(--head); color: var(--ink); opacity: 0; animation: sp-in .45s ease-out .85s forwards; }
+  #splash .sp-logo i { font-style: italic; color: var(--accent); font-size: 18px; vertical-align: 12px; margin-right: 3px; }
+  @keyframes sp-lift { 40% { transform: rotate(-4deg); } 100% { transform: translate(18px, -38px) rotate(18deg); } }
+  @keyframes sp-steam { 0% { opacity: 0; transform: translateY(10px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-34px); } }
+  @keyframes sp-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0.01s !important; } }
 </style>
 <script>
@@ -930,6 +941,22 @@ window.applyTheme = function (name) {
 </script>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <svg viewBox="0 0 160 160"><g stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round">
+    <path class="sp-st" style="animation-delay:.45s" d="M68 70c-4-6 4-10 0-16"/><path class="sp-st" style="animation-delay:.6s" d="M80 66c-4-6 4-10 0-16"/><path class="sp-st" style="animation-delay:.75s" d="M92 70c-4-6 4-10 0-16"/>
+    <line x1="40" y1="104" x2="120" y2="104"/>
+    <g class="sp-lid"><path d="M46 100a34 30 0 0 1 68 0z" fill="var(--bg)"/><circle cx="80" cy="66" r="4"/></g>
+  </g></svg>
+  <p class="sp-logo"><i>Let us</i>COOK</p>
+</div>
+<script>
+(function () { // retirée après 1,6 s, ou dès qu'on touche l'écran
+  var el = document.getElementById("splash"), done = false;
+  function end() { if (done) return; done = true; el.classList.add("out"); setTimeout(function () { el.remove(); }, 400); }
+  el.addEventListener("pointerdown", end);
+  setTimeout(end, 1600);
+})();
+</script>
 <header class="topbar" id="topbar"><div class="wrap" id="toolbar"></div></header>
 <main class="wrap" id="app" tabindex="-1"></main>
 <nav class="tabbar" id="tabbar" aria-label="Sections" hidden></nav>
@@ -1036,14 +1063,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.5"></script>
-<script src="extracteur.js?v=2.58.5"></script>
+<script src="config.js?v=2.58.6"></script>
+<script src="extracteur.js?v=2.58.6"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.5";
+const APP_VERSION = "2.58.6";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -5819,7 +5846,7 @@ syncThemeColor();
   if (tr) return Transfer.receive(tr[1]);
   if (Transfer.maybeFetchFromOld()) return;
   try { const t = sessionStorage.getItem("zbc.transferToast"); if (t) { sessionStorage.removeItem("zbc.transferToast"); setTimeout(() => toast(t), 600); } } catch { /* */ }
-  if (Onboarding.shouldShow()) setTimeout(() => Onboarding.show(), 500);
+  if (Onboarding.shouldShow()) setTimeout(() => Onboarding.show(), 1800); // après l'animation de lancement
   try { ["zbc.accessCode", "zbc.aiPass", "zbc.ownerCode"].forEach((k) => localStorage.removeItem(k)); } catch { /* */ } // anciens code d'accès et IA offerte
   Sync.schedule(1500);
   Timers.load();
