@@ -1006,14 +1006,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.52.1"></script>
-<script src="extracteur.js?v=2.52.1"></script>
+<script src="config.js?v=2.52.2"></script>
+<script src="extracteur.js?v=2.52.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.52.1";
+const APP_VERSION = "2.52.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1102,6 +1102,18 @@ function recipeShotIcon() {
     + '<path d="M6 16v-8h8M50 8h8v8M58 48v8h-8M14 56H6v-8"/><rect x="18" y="14" width="22" height="30" rx="2"/>'
     + '<path d="M23 21h12M23 27h12M23 33h8"/>'
     + '<path class="shot-cam" d="M34 40h4l2-3h8l2 3h4v13H34z"/><circle class="shot-cam" cx="44" cy="46.5" r="3.4"/></g>';
+  return svg;
+}
+/** Icône « Donne-moi faim » : cloche de service avec son fumet. */
+function clocheIcon() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("class", "shot-icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M8 46h48"/><path d="M12 46a20 20 0 0 1 40 0"/><path d="M32 22v-4M28 18h8"/>'
+    + '<path class="shot-cam" stroke-width="2" d="M24 12c-2-2 2-4 0-6M32 10c-2-2 2-4 0-6M40 12c-2-2 2-4 0-6"/>'
+    + '<path class="shot-cam" d="M10 52h44"/></g>';
   return svg;
 }
 function icon(name, filled = false) {
@@ -2900,7 +2912,7 @@ function renderSearchPanel() {
       h("span", {}, h("strong", {}, "Photo d'une recette"), h("small", { class: "x" }, "Recette papier ou capture : à modifier et partager.")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
-      h("span", { class: "faim-emoji" }, "🍽️"),
+      h("span", { class: "faim-emoji" }, clocheIcon()),
       h("span", {}, h("strong", {}, "Donne-moi faim")),
       icon("next")));  }
   if (S.error) parts.push(h("div", { class: "notice error", role: "alert" }, S.error));
