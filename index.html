@@ -706,6 +706,7 @@
   @media (min-width: 720px) { #results { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } }
   .see-more { display: block; margin: 14px auto 0; }
   .start-cook { margin-top: 18px; gap: 8px; }
+  .start-cook.stop { background: transparent; color: var(--ink); border-color: var(--line); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex;
     padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + var(--safe-bottom));
@@ -1024,14 +1025,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.57.0"></script>
-<script src="extracteur.js?v=2.57.0"></script>
+<script src="config.js?v=2.57.1"></script>
+<script src="extracteur.js?v=2.57.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.57.0";
+const APP_VERSION = "2.57.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -5113,9 +5114,11 @@ function renderRecipe(recipe, { saved }) {
     stepButtons.push(btn);
     stepNodes.push(h("li", {}, btn, stepTimerChips(step, i, recipe)));
   });
+  let syncStartBtn = () => {};
   function setActive(i, scroll = true) {
     activeStep = i;
     cookStarted = i >= 0;
+    syncStartBtn();
     if (i >= 0 && Wake.supported && !Wake.wanted && !Wake.userOff) Wake.enable(true); // on cuisine : l'écran reste allumé
     stepButtons.forEach((b, j) => {
       b.classList.toggle("active", j === i);
@@ -5220,9 +5223,23 @@ function renderRecipe(recipe, { saved }) {
 
   // Deux colonnes sur tablette en paysage (ingrédients fixes à gauche, étapes à droite), une seule sur téléphone
   // Un seul geste pour se lancer : étape 1 en évidence, écran gardé allumé
+  // « Commencer à cuisiner » ↔ « Arrêter de cuisiner » : arrêter remet la recette comme avant d'avoir commencé
   const startCookBtn = h("button", { type: "button", class: "btn primary start-cook", onclick: () => {
-    setActive(activeStep >= 0 ? activeStep : 0);
-  } }, icon("next"), activeStep >= 0 ? `Reprendre à l'étape ${activeStep + 1}` : "Commencer à cuisiner");
+    if (activeStep < 0) return setActive(0);
+    if (HandsFree.voiceOn) HandsFree.stopVoice();
+    if (HandsFree.gestureOn) HandsFree.stopGesture();
+    if (HandsFree.readOn) HandsFree.toggleRead();
+    HandsFree.setStatus("");
+    if (Wake.wanted) Wake.disable();
+    setActive(-1, false);
+    updateCookBarVisibility();
+    toast("Recette arrêtée");
+  } });
+  syncStartBtn = () => {
+    startCookBtn.classList.toggle("stop", activeStep >= 0);
+    startCookBtn.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
+  };
+  syncStartBtn();
   const ingCol = recipe.ingredients.length ? h("div", { class: "col-ing" },
     servingsBox,
     resetBtn,
