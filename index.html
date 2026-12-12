@@ -1011,14 +1011,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.53.0"></script>
-<script src="extracteur.js?v=2.53.0"></script>
+<script src="config.js?v=2.54.0"></script>
+<script src="extracteur.js?v=2.54.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.53.0";
+const APP_VERSION = "2.54.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1341,6 +1341,8 @@ const Sync = {
         if (local && bookOf(local) === id && recipeTime(local) >= c.updatedAt) continue;
         let r; try { r = JSON.parse(c.data); } catch { continue; }
         Object.assign(r, { id: c.id, book: id, updatedAt: c.updatedAt, updatedBy: c.by || "" });
+        r.image = relayPhotoUrl(r.image); // photos d'un ancien relais → relais actuel
+        if (Array.isArray(r.photos)) r.photos = r.photos.map(relayPhotoUrl);
         // les photos déjà sur ce téléphone restent celles du téléphone (pas de téléchargement inutile)
         if (local && isRelayPhoto(r.image) && isDataImg(local.image)) r.image = local.image;
         if (local && Array.isArray(r.photos) && Array.isArray(local.photos) && r.photos.length === local.photos.length) r.photos = r.photos.map((u, k) => (isRelayPhoto(u) && isDataImg(local.photos[k]) ? local.photos[k] : u));
@@ -1416,8 +1418,17 @@ async function withPhotoLinks(r) {
   if (Array.isArray(copy.photos)) copy.photos = await Promise.all(copy.photos.slice(0, 4).map((u) => (isDataImg(u) ? uploadPhoto(u) : u)));
   return copy;
 }
-const isRelayPhoto = (u) => typeof u === "string" && /\/p\/[0-9a-f]{32}\.(jpg|png|webp)$/.test(u) && u.startsWith(ZBC.getWorkerUrl() || "§");
+// Anciens relais : leurs photos (mêmes empreintes) sont maintenant servies par le relais actuel
+const OLD_RELAYS = ["https://green-tooth-f612.guillaume-claudel.workers.dev"];
+const relayPhotoUrl = (u) => {
+  if (typeof u !== "string") return u;
+  const old = OLD_RELAYS.find((o) => u.startsWith(o + "/p/"));
+  return old && ZBC.getWorkerUrl() ? ZBC.getWorkerUrl() + u.slice(old.length) : u;
+};
+const isRelayPhoto = (u) => typeof u === "string" && /\/p\/[0-9a-f]{32}\.(jpg|png|webp)$/.test(u)
+  && (u.startsWith(ZBC.getWorkerUrl() || "§") || OLD_RELAYS.some((o) => u.startsWith(o + "/p/")));
 async function urlToData(u) {
+  u = relayPhotoUrl(u);
   const blob = await fetch(u).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))));
   return new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(blob); });
 }

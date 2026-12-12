@@ -4,10 +4,10 @@
  * L'adresse du relais n'est ni affichée ni modifiable dans l'appli : elle se change uniquement ici.
  */
 window.ZBC_CONFIG = {
-  // Adresse de votre relais Cloudflare (celle qui se termine par .workers.dev)
-  WORKER_URL: "https://green-tooth-f612.guillaume-claudel.workers.dev",
+  // Adresse du relais Let Us Cook (PHP, sur le serveur letusgeek ; remplace l'ancien relais Cloudflare)
+  WORKER_URL: "https://letuscook.letusgeek.com/relais",
 
-  // Code d'accès du relais. Laissez "" si vous avez supprimé ACCESS_CODE sur Cloudflare.
+  // Code d'accès du relais. Laissez "" s'il n'y a pas de code d'accès (access_code) dans config.php du relais.
   // S'il est rempli ici, il devient visible de tous : ce n'est plus vraiment un secret.
   ACCESS_CODE: "",
 };
