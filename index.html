@@ -558,11 +558,6 @@
   body.ts-l .step .t { font-size: 25px; } body.ts-l .ing .txt { font-size: 22px; }
   body.ts-xl .step .t { font-size: 30px; line-height: 1.5; } body.ts-xl .ing .txt { font-size: 26px; }
   body.ts-l .cook-bar strong, body.ts-xl .cook-bar strong { font-size: 1.15em; }
-  .step-ings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .step .t:has(.step-ings) > .step-qty { display: none; }
-  .step-ing { font-size: 0.72em; line-height: 1.3; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
-  .step-ing b:empty { display: none; }
-  .step.active .step-ing { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
   .step-qty {
     display: inline-block; margin: 0 1px 0 5px; padding: 0 7px; border-radius: 999px; vertical-align: 1px;
     background: var(--accent-soft); color: var(--ink); font: 750 0.86em/1.5 var(--rounded); font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -1039,14 +1034,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.2"></script>
-<script src="extracteur.js?v=2.58.2"></script>
+<script src="config.js?v=2.58.3"></script>
+<script src="extracteur.js?v=2.58.3"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.2";
+const APP_VERSION = "2.58.3";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -5337,15 +5332,6 @@ function renderRecipe(recipe, { saved }) {
     const btn = h("button", { class: "step", type: "button", onclick: () => setActive(activeStep === i ? -1 : i) },
       h("span", { class: "n", "aria-hidden": "true" }, String(i + 1)),
       h("span", { class: "t" }, h("span", { class: "sr-only" }, `Étape ${i + 1} : `), ...stepTextNodes(step, i)));
-    // ingrédients de l'étape, regroupés sous le texte (quantités ajustées au nombre de personnes)
-    const used = [...new Map((stepMarks[i] || []).map((m) => [m.idx, recipe.ingredients[m.idx]])).values()].filter(Boolean);
-    if (used.length) {
-      btn.querySelector(".t").append(h("span", { class: "step-ings" }, ...used.map((ing) => {
-        const q = h("b", {}, stepQtyLabel(ing, factor()));
-        stepQtyEls.push({ el: q, ing });
-        return h("span", { class: "step-ing" }, q, " ", String(ing.name || ing.raw || "").replace(/^\s*(de |d['’])/i, ""));
-      })));
-    }
     stepButtons.push(btn);
     stepNodes.push(h("li", {}, btn, stepTimerChips(step, i, recipe)));
   });
