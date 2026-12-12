@@ -1,7 +1,7 @@
 /*
  * Zéro Blabla Cuisine — moteur d'extraction (côté navigateur, sans compilation)
  *
- *   1. Le relais Cloudflare récupère le HTML de la page (le navigateur ne peut pas le faire seul : CORS)
+ *   1. Le relais Let Us Cook récupère le HTML de la page (le navigateur ne peut pas le faire seul : CORS)
  *   2. Ici, dans le navigateur : lecture du JSON-LD schema.org/Recipe → gratuit, ~90 % des blogs
  *   3. Seulement si 2 échoue : texte nettoyé envoyé au relais, qui appelle l'IA (clé gardée côté relais)
  *
@@ -13,9 +13,9 @@
 
   // ── Configuration ──────────────────────────────────────────────
   const CONFIG = {
-    // Adresse du relais Cloudflare (à remplacer après son déploiement)
+    // Adresse du relais Let Us Cook (normalement donnée par config.js)
     // Valeurs par défaut : celles de config.js (communes à tous), sinon à saisir dans les Réglages
-    WORKER_URL: (window.ZBC_CONFIG && window.ZBC_CONFIG.WORKER_URL) || "https://zbc-relais.VOTRE-COMPTE.workers.dev",
+    WORKER_URL: (window.ZBC_CONFIG && window.ZBC_CONFIG.WORKER_URL) || "https://letuscook.letusgeek.com/relais",
     ACCESS_CODE: (window.ZBC_CONFIG && window.ZBC_CONFIG.ACCESS_CODE) || "",
     MAX_AI_CHARS: 18000,
     MIN_TEXT_FOR_AI: 200,
@@ -948,7 +948,7 @@
         try { localStorage.setItem("zbc.photoAI", JSON.stringify({ mode, model })); } catch { /* */ }
         break;
       } catch (err) {
-        if (err.code === "NOT_FOUND") err.message = "Le relais n'est pas à jour : recollez le fichier relais.js dans Cloudflare pour activer la lecture des photos par l'IA.";
+        if (err.code === "NOT_FOUND") err.message = "Le relais n'est pas à jour : mettez à jour le relais (dossier LetUsCook/relais) pour activer la lecture des photos par l'IA.";
         const slow = ["LLM_TIMEOUT", "LLM_BUSY", "RELAY_CUT"].includes(err.code);
         if (n < 4 && err.code === "RECITATION" && mode === "normal") { log("Gemini refuse de recopier un texte de livre", "warn"); mode = "compact"; continue; }
         if (n < 4 && slow) { log(err.code === "LLM_BUSY" ? "Gemini saturé" : "Gemini trop lent", "warn"); model = model === "lite" ? "main" : "lite"; continue; }
@@ -1214,7 +1214,7 @@
     try { data = JSON.parse(raw.trim()); } catch { /* réponse coupée ou illisible */ }
     if (!data && res.ok) {
       throw new ExtractError("RELAY_CUT", readFailed || !raw.trim()
-        ? "La réponse du relais a été coupée avant la fin (lecture trop longue). Réessayez ; si ça recommence, vérifiez que relais.js est bien à jour dans Cloudflare."
+        ? "La réponse du relais a été coupée avant la fin (lecture trop longue). Réessayez ; si ça recommence, vérifiez que le relais est bien à jour."
         : `Réponse illisible du relais : ${raw.trim().slice(0, 120)}`);
     }
     if (data?.error?.code === "PASS_REVOKED" && AI_PATHS.has(path)) { try { localStorage.removeItem(AI_PASS); } catch { /* */ } }

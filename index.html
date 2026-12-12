@@ -950,7 +950,7 @@ window.applyTheme = function (name) {
         <summary class="field-label">Offrir mon IA à des amis <small class="muted-inline">propriétaire du relais</small></summary>
         <p>Chaque ami reçoit son propre lien : il le touche et l'IA s'active dans son app, avec la clé de votre relais, qui reste secrète. Vous pouvez retirer un accès à tout moment ; chaque accès est plafonné chaque mois.</p>
         <label class="field-label" for="set-owner-code">Code d'accès de votre relais (ACCESS_CODE)</label>
-        <input class="input" id="set-owner-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Le code ACCESS_CODE défini sur Cloudflare">
+        <input class="input" id="set-owner-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Le code d'accès du relais (access_code)">
         <div class="url-row" style="margin-top:8px">
           <button type="button" class="btn primary" id="btn-gift-new" style="flex:1">Inviter un ami</button>
           <button type="button" class="btn" id="btn-gift-list" style="flex:1">Voir les accès</button>
@@ -1011,14 +1011,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.54.0"></script>
-<script src="extracteur.js?v=2.54.0"></script>
+<script src="config.js?v=2.54.1"></script>
+<script src="extracteur.js?v=2.54.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.54.0";
+const APP_VERSION = "2.54.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1418,7 +1418,8 @@ async function withPhotoLinks(r) {
   if (Array.isArray(copy.photos)) copy.photos = await Promise.all(copy.photos.slice(0, 4).map((u) => (isDataImg(u) ? uploadPhoto(u) : u)));
   return copy;
 }
-// Anciens relais : leurs photos (mêmes empreintes) sont maintenant servies par le relais actuel
+// Ancien relais (retiré) : les recettes partagées avant le changement gardent cette adresse dans leurs photos ;
+// mêmes empreintes, maintenant servies par le relais actuel. À garder tant que ces recettes existent.
 const OLD_RELAYS = ["https://green-tooth-f612.guillaume-claudel.workers.dev"];
 const relayPhotoUrl = (u) => {
   if (typeof u !== "string") return u;
