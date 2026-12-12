@@ -597,6 +597,9 @@
   .faim-card small { color: var(--muted); font-size: 14.5px; line-height: 1.35; }
   .faim-card > svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
   .faim-emoji { font-size: 30px; line-height: 1; flex: none; }
+  .shot-icon .shot-cam { stroke: var(--ink); fill: var(--surface); }
+  .faim-card > .faim-emoji > .shot-icon { width: 44px; height: 44px; display: block; color: var(--accent); }
+  .ph-icon .shot-icon { width: 40px; height: 40px; }
   .papier-card { margin-top: 10px; }
   .faim-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; padding: 12px 14px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
   .faim-banner > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
@@ -1003,14 +1006,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.51.0"></script>
-<script src="extracteur.js?v=2.51.0"></script>
+<script src="config.js?v=2.52.0"></script>
+<script src="extracteur.js?v=2.52.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.51.0";
+const APP_VERSION = "2.52.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1089,6 +1092,18 @@ const ICONS = {
   next: "M9 18l6-6-6-6",
   prev: "M15 18l-6-6 6-6",
 };
+/** Icône « Photo d'une recette » : fiche dans un viseur, avec un petit appareil photo. */
+function recipeShotIcon() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("class", "shot-icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+    + '<path d="M6 16v-8h8M50 8h8v8M58 48v8h-8M14 56H6v-8"/><rect x="18" y="14" width="22" height="30" rx="2"/>'
+    + '<path d="M23 21h12M23 27h12M23 33h8"/>'
+    + '<path class="shot-cam" d="M34 40h4l2-3h8l2 3h4v13H34z"/><circle class="shot-cam" cx="44" cy="46.5" r="3.4"/></g>';
+  return svg;
+}
 function icon(name, filled = false) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -2371,7 +2386,7 @@ function renderExtractPanel() {
   })[ZBC.APPLE_AI_STATUS];
   const busy = (active) => state.loading && !active ? " is-busy" : "";
   const photo = h("div", { class: "photo-hero" + busy(state.loadingPhoto) },
-    h("div", { class: "ph-icon", "aria-hidden": "true" }, icon("camera")),
+    h("div", { class: "ph-icon", "aria-hidden": "true" }, recipeShotIcon()),
     h("h2", {}, "Photo d'une recette"),
     h("p", { class: "x" }, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
@@ -2383,18 +2398,21 @@ function renderExtractPanel() {
       h("button", { class: "link-btn", type: "button", onclick: () => openSettings("ia") }, "Changer")),
     appleHint && h("p", { class: "hint" }, appleHint));
   const textArea = h("textarea", {
-    class: "input text-recipe", id: "text-recipe", rows: 5, disabled: state.loading, placeholder: "Collez ici la recette copiée depuis un e-mail ou une note…",
+    class: "input text-recipe", id: "text-recipe", rows: 5, disabled: state.loading, placeholder: "Collez ici le texte ou l'image d'une recette (e-mail, note…)",
     oninput: (e) => { state.lastText = e.target.value; },
+    onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); analyzePastedPhoto(f); } },
   }, state.lastText || "");
   const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
     h("div", { class: "or" }, h("span", {}, "ou depuis un e-mail ou une note")),
-    h("label", { class: "field-label", for: "text-recipe" }, "Texte de la recette"),
+    h("label", { class: "field-label", for: "text-recipe" }, "Texte ou image de la recette"),
     textArea,
     h("div", { class: "text-actions" },
       canPaste && h("button", {
         class: "btn", type: "button", disabled: state.loading,
         onclick: async () => {
-          try { const t = await navigator.clipboard.readText(); if (t) { textArea.value = t; state.lastText = t; } }
+          const img = await clipboardImage();
+          if (img) return analyzePastedPhoto(img);
+          try { const t = await navigator.clipboard.readText(); if (t) { textArea.value = t; state.lastText = t; } else toast("Copiez d'abord un texte ou une image de recette."); }
           catch { toast("Appui long dans le champ › Coller."); }
         },
       }, icon("paste"), "Coller"),
@@ -2758,6 +2776,23 @@ function nativePastedImage() {
   });
 }
 
+/** Image copiée avant (Notes, Photos, mail…), ou null. */
+async function clipboardImage() {
+  if (Native && ZBC.APP?.pasteImage) { const f = await nativePastedImage(); if (f) return f; }
+  try {
+    if (navigator.clipboard?.read) {
+      for (const it of await navigator.clipboard.read()) {
+        const type = it.types.find((t) => t.startsWith("image/"));
+        if (type) return new File([await it.getType(type)], "photo-collee." + (type.split("/")[1] || "png"), { type });
+      }
+    }
+  } catch { /* */ }
+  return null;
+}
+/** Image dans un événement « paste », ou null. */
+const pastedImageFile = (data) => data && ([...(data.files || [])].find((f) => f.type.startsWith("image/"))
+  || [...(data.items || [])].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).find(Boolean)) || null;
+
 /** Bouton « Coller » : lit le presse-papiers (photo d'abord, sinon texte). */
 async function pasteFromClipboard() {
   if (Native && ZBC.APP?.pasteImage) { // app : c'est elle qui lit la photo du presse-papiers
@@ -2861,7 +2896,7 @@ function renderSearchPanel() {
         h("button", { type: "button", class: "btn small", onclick: openFaim }, "Modifier"))));
   } else if (!S.results.length && !S.loading) {
     parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
-      h("span", { class: "faim-emoji" }, "📷"),
+      h("span", { class: "faim-emoji" }, recipeShotIcon()),
       h("span", {}, h("strong", {}, "Photo d'une recette"), h("small", { class: "x" }, "Recette papier ou capture : à modifier et partager.")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
