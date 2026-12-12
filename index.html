@@ -353,8 +353,10 @@
   .mode-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 15px; }
   .mode-line strong { color: var(--ink); }
   .mode-line .link-btn { color: var(--accent); font-weight: 650; text-decoration: underline; }
-  .web-block { margin-top: 26px; }
-  .text-block { margin-top: 26px; }
+  .web-block, .text-block { margin-top: 16px; padding: 18px 16px 16px; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .blk-head { text-align: center; margin-bottom: 12px; }
+  .blk-head .ph-icon svg { width: 40px; height: 40px; }
+  .blk-head h2 { margin: 10px 0 0; font: var(--head-w) 24px/1.2 var(--head); }
   body.concise .x { display: none !important; }
   .switch-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
   .switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
@@ -1071,14 +1073,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.58.9"></script>
-<script src="extracteur.js?v=2.58.9"></script>
+<script src="config.js?v=2.59.0"></script>
+<script src="extracteur.js?v=2.59.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.58.9";
+const APP_VERSION = "2.59.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -1169,6 +1171,18 @@ const ICONS = {
   prev: "M15 18l-6-6 6-6",
 };
 /** Icône « Photo d'une recette » : fiche dans un viseur, avec un petit appareil photo. */
+/** Icônes des parties Texte (note et crayon) et Lien (maillons) de l'onglet Analyser, au trait doré */
+function lineIcon(paths) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 48 48");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
+  return svg;
+}
+const noteIcon = () => lineIcon('<path d="M11 10h26v30H11z"/><path d="M16 17h16M16 23h16M16 29h10"/><path d="M33 26l7-7 3 3-7 7-4 1z"/>');
+const linkIcon = () => lineIcon('<path d="M21 27a7 7 0 0 0 10 0l6-6a7 7 0 0 0-10-10l-2 2"/><path d="M27 21a7 7 0 0 0-10 0l-6 6a7 7 0 0 0 10 10l2-2"/>');
+const blockHead = (ic, title) => h("div", { class: "blk-head" }, h("div", { class: "ph-icon", "aria-hidden": "true" }, ic), h("h2", {}, title));
+
 function recipeShotIcon() {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 64 64");
@@ -2508,7 +2522,7 @@ function renderExtractPanel() {
     onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); addTextPhoto(f); } },
   }, state.lastText || "");
   const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
-    h("div", { class: "or" }, h("span", {}, "ou un texte")),
+    blockHead(noteIcon(), "Texte d'une recette"),
     h("label", { class: "field-label x", for: "text-recipe" }, "Texte ou image de la recette"),
     textArea,
     (state.textPhotos || []).length > 0 && h("div", { class: "text-photos" }, ...state.textPhotos.map((f, i) => h("span", { class: "tp-thumb" },
@@ -2535,7 +2549,7 @@ function renderExtractPanel() {
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
     textBlock,
-    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, h("div", { class: "or" }, h("span", {}, "ou un lien")), form),
+    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, blockHead(linkIcon(), "Lien d'une recette"), form),
     modeBox,
     h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici : appui long dans le champ › Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
