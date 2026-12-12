@@ -357,6 +357,10 @@
   .switch-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--accent); flex: none; }
   .is-busy { opacity: .45; pointer-events: none; transition: opacity .2s; }
   .text-recipe { width: 100%; min-height: 120px; resize: vertical; font: inherit; line-height: 1.4; }
+  .text-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .tp-thumb { position: relative; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .tp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tp-del { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 15px; line-height: 22px; padding: 0; }
   .text-actions { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
   .text-actions .btn { margin: 0; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
   .text-actions .btn.primary { flex: 1; }
@@ -601,6 +605,7 @@
   .faim-card > .faim-emoji > .shot-icon { width: 44px; height: 44px; display: block; color: var(--accent); }
   .ph-icon .shot-icon { width: 40px; height: 40px; }
   .papier-card { margin-top: 10px; }
+  .faim-card { min-height: 72px; }
   .faim-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; padding: 12px 14px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
   .faim-banner > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
   .faim-banner small { color: var(--muted); font-size: 14px; }
@@ -1006,14 +1011,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.52.2"></script>
-<script src="extracteur.js?v=2.52.2"></script>
+<script src="config.js?v=2.53.0"></script>
+<script src="extracteur.js?v=2.53.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.52.2";
+const APP_VERSION = "2.53.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
@@ -2412,23 +2417,27 @@ function renderExtractPanel() {
   const textArea = h("textarea", {
     class: "input text-recipe", id: "text-recipe", rows: 5, disabled: state.loading, placeholder: "Collez ici le texte ou l'image d'une recette (e-mail, note…)",
     oninput: (e) => { state.lastText = e.target.value; },
-    onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); analyzePastedPhoto(f); } },
+    onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); addTextPhoto(f); } },
   }, state.lastText || "");
   const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
     h("div", { class: "or" }, h("span", {}, "ou depuis un e-mail ou une note")),
     h("label", { class: "field-label", for: "text-recipe" }, "Texte ou image de la recette"),
     textArea,
+    (state.textPhotos || []).length > 0 && h("div", { class: "text-photos" }, ...state.textPhotos.map((f, i) => h("span", { class: "tp-thumb" },
+      h("img", { src: URL.createObjectURL(f), alt: `Image ${i + 1}` }),
+      h("button", { type: "button", class: "tp-del", "aria-label": "Retirer l'image", disabled: state.loading,
+        onclick: () => { state.textPhotos.splice(i, 1); renderHome(); } }, "×")))),
     h("div", { class: "text-actions" },
       canPaste && h("button", {
         class: "btn", type: "button", disabled: state.loading,
         onclick: async () => {
           const img = await clipboardImage();
-          if (img) return analyzePastedPhoto(img);
+          if (img) return addTextPhoto(img);
           try { const t = await navigator.clipboard.readText(); if (t) { textArea.value = t; state.lastText = t; } else toast("Copiez d'abord un texte ou une image de recette."); }
           catch { toast("Appui long dans le champ › Coller."); }
         },
       }, icon("paste"), "Coller"),
-      h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => runTextExtraction(textArea.value) },
+      h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => createFromTextBlock(textArea.value) },
         state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
     h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la."));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
@@ -2706,7 +2715,7 @@ async function textToRecipe(rawText, mode, log = () => {}) {
   log(`Recette découpée : ${recipe.ingredients.length} ingrédient${recipe.ingredients.length > 1 ? "s" : ""}, ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`, recipe.ingredients.length && recipe.steps.length ? "ok" : "warn");
   return { recipe, warnings };
 }
-async function runTextExtraction(text) {
+async function runTextExtraction(text, files = []) {
   text = String(text || "").replace(/\r/g, "").trim();
   if (!text || state.loading) return;
   if (typeof ZBC.textToRecipeAI !== "function") {
@@ -2720,6 +2729,12 @@ async function runTextExtraction(text) {
   try {
     const { recipe, warnings } = await textToRecipe(text, mode, pushLog);
     recipe.extractedAt = recipe.extractedAt || new Date().toISOString();
+    if (files.length) { // images jointes : toujours gardées avec la fiche
+      recipe.photos = await photosOf(files);
+      recipe.image = (await photoThumb(files[0])) || recipe.photos[0];
+      if (!recipe.photos.length) warnings.push("L'image n'a pas pu être gardée avec la recette.");
+    }
+    state.textPhotos = [];
     const w = finishPhotoRecipe(recipe, warnings);
     Object.assign(state, { preview: recipe, previewWarnings: w, loading: false, loadingText: false, lastText: "" });
     store.del("zbc.progress.apercu");
@@ -2728,6 +2743,24 @@ async function runTextExtraction(text) {
     Object.assign(state, { loading: false, loadingText: false, lastError: err.message || "L'analyse du texte a échoué." });
     renderHome();
   }
+}
+
+/** Image collée dans le bloc texte : jointe à la fiche (gardée avec la recette). */
+function addTextPhoto(file) {
+  const named = file.name ? file : new File([file], "photo-collee.png", { type: file.type || "image/png" });
+  state.textPhotos = [...(state.textPhotos || []), named].slice(0, 4);
+  if (location.hash !== "#/lien") go("#/lien"); else renderHome();
+  toast("Image jointe à la fiche");
+}
+/** « Créer la fiche » : texte (+ images jointes), ou seulement des images → lecture de l'image. */
+function createFromTextBlock(text) {
+  const photos = state.textPhotos || [];
+  if (!String(text || "").trim()) {
+    if (!photos.length) return toast("Collez d'abord le texte ou l'image d'une recette.");
+    state.textPhotos = [];
+    return runPhotoExtraction(photos);
+  }
+  runTextExtraction(text, photos);
 }
 
 /** Lecture impossible : la photo n'est pas perdue, elle devient une recette à compléter à la main. */
@@ -2909,7 +2942,7 @@ function renderSearchPanel() {
   } else if (!S.results.length && !S.loading) {
     parts.push(h("button", { type: "button", class: "faim-card", onclick: () => go("#/lien") },
       h("span", { class: "faim-emoji" }, recipeShotIcon()),
-      h("span", {}, h("strong", {}, "Photo d'une recette"), h("small", { class: "x" }, "Recette papier ou capture : à modifier et partager.")),
+      h("span", {}, h("strong", {}, "Photo d'une recette")),
       icon("next")));
     parts.push(h("button", { type: "button", class: "faim-card papier-card", onclick: openFaim },
       h("span", { class: "faim-emoji" }, clocheIcon()),
@@ -4551,6 +4584,13 @@ function openRecipeEditor(recipe) {
   const steps = h("textarea", { class: "input ed-area", rows: "10", spellcheck: "true" }); steps.value = stepText;
   const close = () => dlg.close();
   const field = (label, el) => h("div", { class: "group" }, h("label", { class: "field-label" }, label), el);
+  let newPhotos = [];
+  const photoCount = h("small", { class: "muted-inline" });
+  const showCount = () => { const n = (recipe.photos || []).length + newPhotos.length; photoCount.textContent = n ? ` ${n} photo${n > 1 ? "s" : ""}` : ""; };
+  showCount();
+  const photoIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true,
+    onchange: (e) => { newPhotos.push(...[...e.target.files].slice(0, 4)); e.target.value = ""; showCount(); toast("Photo ajoutée : enregistrez les modifications"); } });
+  const photoBtn = h("button", { type: "button", class: "btn", style: "width:100%", onclick: () => photoIn.click() }, icon("camera"), "Ajouter une photo");
   const save = async () => {
     const t = title.value.trim();
     if (!t) { title.focus(); toast("Donnez un titre à la recette."); return; }
@@ -4563,6 +4603,11 @@ function openRecipeEditor(recipe) {
     recipe.totalTimeMin = recipe.prepTimeMin || recipe.cookTimeMin ? (recipe.prepTimeMin || 0) + (recipe.cookTimeMin || 0) : recipe.totalTimeMin;
     recipe.ingredients = ings.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => ZBC.parseIngredient(l));
     recipe.steps = steps.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => oldSteps.get(l) || { text: l });
+    if (newPhotos.length) {
+      const added = await photosOf(newPhotos);
+      recipe.photos = [...(recipe.photos || []), ...added].slice(0, 8);
+      if (!recipe.image) recipe.image = (await photoThumb(newPhotos[0])) || added[0];
+    }
     recipe.editedAt = Date.now();
     store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
     await touchRecipe(recipe);
@@ -4582,6 +4627,7 @@ function openRecipeEditor(recipe) {
     field("Ingrédients, un par ligne", ings),
     h("p", { class: "hint" }, "Ex. « 200 g de farine » : les quantités suivront le nombre de personnes."),
     field("Étapes, une par ligne", steps),
+    h("div", { class: "group" }, h("span", { class: "field-label" }, "Photos", photoCount), photoBtn, photoIn),
     h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: save }, "Enregistrer les modifications"),
     restore,
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
