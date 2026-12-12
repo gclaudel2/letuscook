@@ -10,9 +10,9 @@ import SwiftUI
 import WebKit
 import UserNotifications
 
-let appURL = URL(string: "https://gclaudel2.github.io/letuscook/")!
-let appHost = "gclaudel2.github.io"
-// Clé de l'app pour le relais Cloudflare (secret APP_KEY) : sans code d'accès, et le relais refuse l'IA
+let appURL = URL(string: "https://letuscook.letusgeek.com/app/")!
+let appHost = "letuscook.letusgeek.com"
+// Clé de l'app pour le relais Let Us Cook (app_key dans config.php du relais) : sans code d'accès, et le relais refuse l'IA
 let relayAppKey = "CLE_APP_KEY_DU_RELAIS"
 let slate = UIColor(red: 0x1F / 255, green: 0x2A / 255, blue: 0x26 / 255, alpha: 1)
 
@@ -57,7 +57,8 @@ enum LinkRouter {
     static var pending: URL?          // lien reçu avant que la page soit prête (app lancée par le lien)
 
     static func pageURL(for link: URL) -> URL? {
-        let path = link.path
+        var path = link.path
+        if path.hasPrefix("/relais/") { path = String(path.dropFirst("/relais".count)) } // liens du relais PHP
         if path.hasPrefix("/rejoindre/") {
             let code = String(path.dropFirst("/rejoindre/".count))
             guard code.range(of: "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", options: .regularExpression) != nil else { return nil }

@@ -142,6 +142,9 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 val scheme = u.scheme?.lowercase() ?: ""
+                if ((scheme == "https" || scheme == "http") && u.host == APP_HOST && (u.path ?: "").startsWith("/relais/rejoindre/")) {
+                    pageUrlFor(u)?.let { view.loadUrl(it); return true }   // lien d'invitation touché dans l'app
+                }
                 if ((scheme == "https" || scheme == "http") && u.host == APP_HOST) return false
                 if (scheme in setOf("about", "blob", "data")) return false
                 pageUrlFor(u)?.let { view.loadUrl(it); return true }   // lien d'invitation touché dans l'app
@@ -264,8 +267,8 @@ class MainActivity : ComponentActivity() {
     /** https://<relais>/rejoindre/<carnet>.<code> → page « rejoindre » de letuscook ; lien letuscook → tel quel. */
     private fun pageUrlFor(link: Uri): String? {
         val path = link.path ?: return null
-        if (link.host == RELAY_HOST && path.startsWith("/rejoindre/")) {
-            val code = path.removePrefix("/rejoindre/")
+        if (link.host == RELAY_HOST && path.startsWith("/relais/rejoindre/")) {
+            val code = path.removePrefix("/relais/rejoindre/")
             if (!Regex("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$").matches(code)) return null
             return "$APP_URL#/rejoindre/$code"
         }
@@ -429,10 +432,10 @@ class MainActivity : ComponentActivity() {
     } catch (_: Exception) { null }
 
     companion object {
-        const val APP_URL = "https://gclaudel2.github.io/letuscook/"
-        const val APP_HOST = "gclaudel2.github.io"
-        const val APP_ORIGIN = "https://gclaudel2.github.io"
-        const val RELAY_HOST = "green-tooth-f612.guillaume-claudel.workers.dev"
+        const val APP_URL = "https://letuscook.letusgeek.com/app/"
+        const val APP_HOST = "letuscook.letusgeek.com"
+        const val APP_ORIGIN = "https://letuscook.letusgeek.com"
+        const val RELAY_HOST = "letuscook.letusgeek.com"
         /** Clé de l'app pour le relais Cloudflare (secret APP_KEY), la même que l'app iPhone. Ne jamais la publier. */
         const val RELAY_APP_KEY = "CLE_APP_KEY_DU_RELAIS"
         const val EXTRA_OPEN_HASH = "openHash"

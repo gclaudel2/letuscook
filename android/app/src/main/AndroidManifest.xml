@@ -34,8 +34,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="green-tooth-f612.guillaume-claudel.workers.dev" />
-                <data android:pathPrefix="/rejoindre/" />
+                <data android:host="letuscook.letusgeek.com" />
+                <data android:pathPrefix="/relais/rejoindre/" />
             </intent-filter>
 
             <!-- « Partager » un lien ou le texte d'une recette (Chrome, Gmail, Keep…) vers Let Us Cook -->

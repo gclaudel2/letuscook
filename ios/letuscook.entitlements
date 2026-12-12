@@ -6,7 +6,7 @@
 	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:green-tooth-f612.guillaume-claudel.workers.dev</string>
+		<string>applinks:letuscook.letusgeek.com</string>
 	</array>
 </dict>
 </plist>
