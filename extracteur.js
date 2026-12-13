@@ -26,7 +26,17 @@
   function userAiKey() {
     try { return localStorage.getItem(USER_AI_CONSENT) === "oui" ? (localStorage.getItem(USER_AI_KEY) || "").trim() : ""; } catch { return ""; }
   }
-  const noAI = () => !userAiKey();
+  // Clé Gemini partagée par un membre d'un carnet partagé : la clé reste sur le relais, on présente seulement
+  // ses identifiants du carnet (jamais la clé). Utilisée seulement sans clé personnelle, et avec l'accord IA coché.
+  const SHARED_AI = "zbc.sharedAi";
+  function sharedAi() {
+    try {
+      if (localStorage.getItem(USER_AI_CONSENT) !== "oui" || userAiKey()) return null;
+      const v = JSON.parse(localStorage.getItem(SHARED_AI) || "null");
+      return v && v.id && v.token ? v : null;
+    } catch { return null; }
+  }
+  const noAI = () => !userAiKey() && !sharedAi();
 
   // ── IA de l'iPhone (Apple Intelligence, sur l'appareil) : seulement dans l'app iPhone compatible ──
   let appleStatus = (APP && APP.appleAI) || (APP ? "oldApp" : "unsupported"); // oldApp : app iPhone d'avant l'IA de l'iPhone
@@ -1470,6 +1480,7 @@
           "content-type": "application/json",
           ...(APP && APP.key ? { "x-app-key": APP.key } : {}),
           ...(AI_PATHS.has(path) && (opts.userKey || userAiKey()) ? { "x-user-ai-key": opts.userKey || userAiKey() } : {}),
+          ...(AI_PATHS.has(path) && !opts.userKey && !userAiKey() && sharedAi() ? { "x-carnet-ai": `${sharedAi().id}.${sharedAi().token}` } : {}),
         },
         body: JSON.stringify(body),
       });
@@ -2348,7 +2359,7 @@
   async function checkUserAiKey(key) { return callWorker("/cle", {}, { userKey: String(key || "").trim() }); }
 
   window.ZBC = {
-    CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey,
+    CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey, SHARED_AI, sharedAi,
     analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
     get LOCAL_PAIRING() { return localPairingReady(); },
     get APPLE_AI() { return appleAvailable(); },

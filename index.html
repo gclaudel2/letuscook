@@ -468,6 +468,13 @@
   .folder-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-top: 5px; padding: 2px 8px; border-radius: 999px;
     background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.4; }
   .folder-tag svg { width: 12px; height: 12px; flex: none; }
+  .ai-share { align-items: center; }
+  .ai-share-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ai-share-sub { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .switch { flex: none; position: relative; width: 44px; height: 26px; border-radius: 999px; background: var(--line); transition: background .15s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(18px); }
   .book-of { display: flex; align-items: center; gap: 4px; }
   .book-of svg { width: 13px; height: 13px; }
   .other-books { margin-top: 18px; }
@@ -1212,14 +1219,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.72.1"></script>
-<script src="extracteur.js?v=2.72.1"></script>
+<script src="config.js?v=2.73.0"></script>
+<script src="extracteur.js?v=2.73.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.72.1";
+const APP_VERSION = "2.73.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1587,7 +1594,8 @@ const Sync = {
         if (i >= 0) state.recipes[i] = r; else state.recipes.unshift(r);
         changed = true;
       }
-      Books.update(id, { rev: res.rev, name: res.name || book.name, members: res.members || [], owner: !!res.owner, me: res.me, lastSync: Date.now(), error: "" });
+      Books.update(id, { rev: res.rev, name: res.name || book.name, members: res.members || [], owner: !!res.owner, me: res.me, lastSync: Date.now(), error: "", aiShared: res.aiShared || null });
+      refreshSharedAi();
       if (!res.more && (photoPending || !Object.keys(this.dirty[id] || {}).length)) break;
     }
     if (arrived.length) {
@@ -1899,6 +1907,15 @@ async function openInvite(book) {
   $("#inv-title", dlg)?.focus?.();
 }
 
+/** Clé Gemini partagée dans un de mes carnets (par un autre membre) : ce téléphone peut l'utiliser via le relais. */
+function refreshSharedAi() {
+  const b = Books.list().find((x) => x.shared && x.token && x.aiShared && !x.aiShared.mine);
+  try {
+    if (b) localStorage.setItem(ZBC.SHARED_AI, JSON.stringify({ id: b.id, token: b.token, by: b.aiShared.by, book: b.name }));
+    else localStorage.removeItem(ZBC.SHARED_AI);
+  } catch { /* */ }
+}
+
 function openManageBook(book) {
   const close = () => dlg.close();
   const call = async (action, extra = {}) => ZBC.callRelay(`/carnet/${action}`, { bookId: book.id, token: book.token, ...extra });
@@ -1917,6 +1934,7 @@ function openManageBook(book) {
       h("div", { class: "share-opts", style: "margin-top:14px" },
         h("button", { type: "button", class: "btn share-opt", onclick: () => { close(); openInvite(book); } }, icon("users"), "Inviter quelqu'un"),
         h("button", { type: "button", class: "btn share-opt", onclick: async () => { close(); await Sync.book(book.id); if (Books.get(book.id)?.error) toast(Books.get(book.id).error); } }, icon("refresh"), "Synchroniser maintenant"),
+        aiShareRow(book, call),
         book.owner && h("button", { type: "button", class: "btn share-opt", onclick: async () => {
           if (!confirm("Créer un nouveau lien d'invitation ? L'ancien ne marchera plus (les membres actuels restent).")) return;
           try { const r = await call("lien", { reset: true }); Books.update(book.id, { invite: r.invite }); close(); openInvite(Books.get(book.id)); } catch (err) { toast(err.message); }
@@ -1953,6 +1971,42 @@ function openManageBook(book) {
   document.body.append(dlg);
   dlg.showModal();
   $("#mb-title", dlg)?.focus?.();
+}
+
+/** Interrupteur « Partager ma clé Gemini » du carnet partagé. La clé reste sur le relais (chiffrée) ; les membres
+ *  sans clé s'en servent sans jamais la voir ; « arrêter » l'efface : plus personne ne peut l'utiliser. */
+function aiShareRow(book, call) {
+  let st = book.aiShared; // état courant (mis à jour à chaque changement)
+  const otherShares = st && !st.mine;
+  const myKey = (() => { try { return (localStorage.getItem(ZBC.USER_AI_KEY) || "").trim(); } catch { return ""; } })();
+  const sub = h("small", { class: "ai-share-sub" },
+    st?.mine ? "Les membres sans clé utilisent la vôtre" : otherShares ? `Clé de ${st.by} partagée avec le carnet` : myKey ? "Pour les membres sans clé" : "Ajoutez d'abord votre clé dans les Réglages");
+  const sw = h("span", { class: "switch" + (st?.mine ? " on" : ""), "aria-hidden": "true" });
+  const btn = h("button", { type: "button", class: "btn share-opt ai-share", role: "switch", "aria-checked": String(!!st?.mine),
+    disabled: otherShares && !book.owner },
+    icon("level"), h("span", { class: "ai-share-txt" }, h("span", {}, otherShares ? "Clé Gemini du carnet" : "Partager ma clé Gemini"), sub), sw);
+  btn.addEventListener("click", async () => {
+    const otherShares = st && !st.mine;
+    if (otherShares) {
+      if (!book.owner || !confirm(`Arrêter le partage de la clé Gemini de ${st.by} ?`)) return;
+    } else if (!st?.mine) {
+      if (!myKey) { toast("Ajoutez d'abord votre clé Gemini dans les Réglages."); return; }
+      if (!confirm(`Partager votre clé Gemini avec les membres de « ${book.name} » qui n'en ont pas ?\n\nElle reste sur le serveur Let Us Cook, chiffrée : les membres ne la voient jamais. Leurs demandes d'IA seront comptées sur votre quota Google. Vous pourrez arrêter à tout moment.`)) return;
+    }
+    btn.disabled = true;
+    try {
+      const res = await call("cle-ia", st?.mine || otherShares ? { on: false } : { on: true, key: myKey });
+      Books.update(book.id, { aiShared: res.aiShared || null });
+      refreshSharedAi();
+      const now = res.aiShared;
+      sw.classList.toggle("on", !!now?.mine);
+      btn.setAttribute("aria-checked", String(!!now?.mine));
+      sub.textContent = now?.mine ? "Les membres sans clé utilisent la vôtre" : "Pour les membres sans clé";
+      book.aiShared = st = now || null;
+    } catch (err) { toast(err.message || "Le partage de la clé n'a pas pu être changé."); }
+    btn.disabled = false;
+  });
+  return btn;
 }
 
 function agoText(t) {
@@ -2269,7 +2323,7 @@ const Sound = {
 /** Voix Gemini : sons mis en cache, étape suivante préparée à l'avance. */
 const Voice = {
   cache: new Map(), pausedUntil: 0, disabled: false,
-  available() { return !ZBC.NO_AI && !this.disabled && Date.now() > this.pausedUntil && !!ZBC.getWorkerUrl() && !!(ZBC.userAiKey && ZBC.userAiKey()); },
+  available() { return !ZBC.NO_AI && !this.disabled && Date.now() > this.pausedUntil && !!ZBC.getWorkerUrl() && !!(ZBC.userAiKey() || ZBC.sharedAi()); },
   get(text) {
     if (!this.cache.has(text)) {
       const p = ZBC.synthesize(text).then((r) => clipFrom(r.audio, r.mimeType));
@@ -7126,7 +7180,10 @@ function drawAppleAI() {
 
 /* ── État de l'IA (clé Gemini personnelle) ── */
 function drawAiStatus() {
-  $("#ai-status").textContent = ZBC.userAiKey() ? "IA activée avec votre clé." : "IA désactivée : ajoutez votre clé Gemini et cochez l'accord.";
+  const sh = (() => { try { return JSON.parse(localStorage.getItem(ZBC.SHARED_AI) || "null"); } catch { return null; } })();
+  $("#ai-status").textContent = ZBC.userAiKey() ? "IA activée avec votre clé."
+    : sh ? (ZBC.sharedAi() ? `IA activée avec la clé partagée par ${sh.by} (carnet « ${sh.book} »).` : `${sh.by} partage sa clé Gemini dans « ${sh.book} » : cochez l'accord pour l'utiliser.`)
+    : "IA désactivée : ajoutez votre clé Gemini et cochez l'accord.";
 }
 $("#btn-ai-test").addEventListener("click", async () => {
   const key = $("#set-ai-key").value.trim(), status = $("#ai-status");
