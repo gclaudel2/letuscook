@@ -465,6 +465,9 @@
   .fsel { flex: none; height: 34px; padding: 0 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 600 13px/1 var(--sans); -webkit-appearance: none; appearance: none; white-space: nowrap; max-width: 60vw; text-overflow: ellipsis; text-align: center; text-align-last: center; }
   .fsel.on { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .fsel.fbtn { padding: 0 9px; flex: none; }
+  .book-of { display: flex; align-items: center; gap: 4px; }
+  .book-of svg { width: 13px; height: 13px; }
+  .other-books { margin-top: 18px; }
   .share-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .share-opts.two .share-opt { gap: 8px; padding: 8px 10px; font-size: 16px; }
   .share-opts.two .share-opt svg { width: 22px; height: 22px; }
@@ -1174,14 +1177,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.70.2"></script>
-<script src="extracteur.js?v=2.70.2"></script>
+<script src="config.js?v=2.71.0"></script>
+<script src="extracteur.js?v=2.71.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.70.2";
+const APP_VERSION = "2.71.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4593,6 +4596,7 @@ function renderChefsPanel() {
     "aria-label": "Filtrer les recettes de chefs", enterkeyhint: "search",
   });
   const listBox = h("ul", { class: "results", id: "chef-list" });
+  const mineBox = h("div", { class: "mine" });
   const countLine = h("p", { class: "search-status", "aria-live": "polite" });
   const more = h("button", { class: "btn more-chefs", type: "button" }, "Afficher plus");
 
@@ -4633,7 +4637,22 @@ function renderChefsPanel() {
     visible.forEach((x) => { if (x.site !== last) { out.push(h("li", { class: "list-head" }, x.site)); last = x.site; } out.push(card(x)); });
     return out;
   };
+  /** Recettes de vos carnets qui correspondent à la recherche (et aux filtres). */
+  const drawMine = () => {
+    const q = normSpaceUI(B.q);
+    let mine = q.length >= 2 ? carnetMatches([q]) : [];
+    const asItem = (r) => ({ title: r.title, url: r.sourceUrl || "https://carnet.local/" });
+    if (B.course) mine = mine.filter((r) => chefCourse(asItem(r)) === B.course);
+    if (B.diet) mine = mine.filter((r) => !RE_MEAT_FISH.test(cfold(`${r.title} ${r.ingredients.map((i) => i.name || i.raw || "").join(" ")}`))
+      && (B.diet !== "vegan" || !RE_ANIMAL.test(cfold(r.ingredients.map((i) => i.name || i.raw || "").join(" ")))));
+    if (B.season) mine = mine.filter((r) => { const t = cfold(`${r.title} ${r.ingredients.map((i) => i.name || i.raw || "").join(" ")}`); return seasonNow().some((w) => t.includes(cfold(w).replace(/s$/, ""))); });
+    if (B.time) mine = mine.filter((r) => { const t = totalMinutes(r); if (t == null) return false; const [a, b2] = CHEF_TIMES[B.time]; return t >= a && t <= b2; });
+    mineBox.replaceChildren(...(mine.length ? [
+      h("div", { class: "section-title" }, h("h2", {}, "Dans vos carnets"), h("span", { class: "progress" }, String(mine.length))),
+      h("div", { class: "cards mine-cards" }, mine.slice(0, 6).map(recipeCard))] : []));
+  };
   const draw = () => {
+    drawMine();
     const list = filtered();
     const visible = list.slice(0, chefBrowse.shown);
     listBox.replaceChildren(...items(visible));
@@ -4690,6 +4709,7 @@ function renderChefsPanel() {
   return h("section", { "aria-label": "Recettes de chefs" },
     filter,
     filterRow,
+    mineBox,
     countLine,
     listBox,
     more,
@@ -4997,7 +5017,20 @@ function renderCarnet() {
     canDrag: canReorder,
     onDrop: async (ids) => { try { await saveBookOrder(cur, ids); } catch { toast("L'ordre n'a pas pu être enregistré."); } },
   });
-  const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); if (selecting()) renderSelBar(l.map((x) => x.id)); };
+  // Recherche : aussi dans les autres carnets (en dessous, avec le nom du carnet)
+  const otherBox = h("div", { class: "mine other-books" });
+  const drawOthers = () => {
+    const ql = state.query.trim();
+    const others = ql.length >= 2 ? state.recipes.filter((r) => bookOf(r) !== cur && match(r, ql)) : [];
+    otherBox.replaceChildren(...(others.length ? [
+      h("div", { class: "section-title" }, h("h2", {}, "Dans vos autres carnets"), h("span", { class: "progress" }, String(others.length))),
+      h("div", { class: "cards mine-cards" }, others.slice(0, 12).map((r) => {
+        const c = recipeCard(r);
+        c.querySelector(".body")?.append(h("div", { class: "meta book-of" }, icon("bookmark"), Books.get(bookOf(r))?.name || "Mon carnet"));
+        return c;
+      }))] : []));
+  };
+  const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); drawOthers(); if (selecting()) renderSelBar(l.map((x) => x.id)); };
   const search = h("input", {
     class: "input search", type: "search", placeholder: "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
     oninput: (e) => { state.query = e.target.value; refresh(); },
@@ -5015,7 +5048,7 @@ function renderCarnet() {
     }));
   if (selecting()) setTimeout(() => renderSelBar(list.map((x) => x.id)), 0); else document.querySelector(".sel-bar")?.remove();
   return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search, filterRow,
-    list.length ? cards : h("div", { class: "cards" }, emptyMsg()));
+    list.length ? cards : h("div", { class: "cards" }, emptyMsg()), (drawOthers(), otherBox));
 }
 
 /** Vignette : l'initiale s'affiche tant que la photo charge ; la photo la remplace dès qu'elle est prête. */
