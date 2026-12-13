@@ -577,7 +577,7 @@
   const hasQty = (s) => parseIngredient(s).quantity != null;
   const IMPERATIVE = /\b(?!(?:assez|chez)\b)[a-zàâçéèêëîïôûùüÿœ]{3,}ez\b/i; // "Préchauffez", "mélangez"…
   const NOT_INGREDIENT_LABEL = /ustensile|mat[ée]riel|astuce|conseil|note|remarque|variante|conservation|pour \d|personne|portion|temps|pr[ée]paration|cuisson|repos/i;
-  const STEP_HEADING = /pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|d[ée]roul[ée]|m[ée]thode|la recette/i;
+  const STEP_HEADING = /pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|d[ée]roul[ée]|m[ée]thode|la recette|progression|marche [àa] suivre/i;
   const ING_HEADING = /ingr[ée]dients?/i;
 
   /** Découpe "225 g de biscuits (moitié A, moitié B), 65 g de beurre, 1,5 kg…" aux virgules de premier niveau. */
@@ -676,7 +676,7 @@
       const looksLikeTitle =
         lines.length === 1 && whole.length <= 60 && !hasQty(whole) &&
         ((boldText && boldText.length >= whole.length - 2 && !/[.!?]$/.test(whole)) ||
-          /^(?:les?\s+)?(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|pour (?:la|le|les|l['’]) )/i.test(whole));
+          /^(?:les?\s+)?(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|progression|pour (?:la|le|les|l['’]) )/i.test(whole));
       if (looksLikeTitle) {
         const t = whole.replace(/\s*:$/, "");
         const isStep = STEP_HEADING.test(t) && !ING_HEADING.test(t) && !/^pour /i.test(t);
@@ -684,6 +684,17 @@
         section = !isStep && !ING_HEADING.test(t) && !NOT_INGREDIENT_LABEL.test(t) && !(meta.title && meta.title.toLowerCase().includes(t.toLowerCase())) ? t : null;
         entries.push({ kind: "heading", text: t, step: isStep });
         continue;
+      }
+      if (linkRatio(el) > 0.5) continue; // bloc de liens (« à lire aussi », thèmes…)
+      // Paragraphe qui commence par un intertitre en gras (« Silure » ↵ 480 g de filet…, « Dressage » ↵ Disposer…)
+      const lead = el.firstElementChild;
+      if (lines.length > 1 && lead && /^(?:STRONG|B)$/.test(lead.tagName) && normSpace(lead.textContent) === lines[0]
+        && lines[0].length <= 60 && !hasQty(lines[0]) && !normSpace(el.textContent).startsWith(" ")) {
+        const t = lines.shift().replace(/\s*:$/, "");
+        if (STEP_HEADING.test(t) && !ING_HEADING.test(t) && !/^pour /i.test(t)) { afterStepHeading = true; section = null; }
+        else if (ING_HEADING.test(t)) { afterStepHeading = false; section = null; }
+        else section = t; // sous-partie (ingrédients ou étapes), sans changer de rubrique
+        entries.push({ kind: "heading", text: t, step: afterStepHeading });
       }
       const emText = normSpace([...el.querySelectorAll("em, i")].map((x) => x.textContent).join(" "));
       const italic = !!emText && emText.length >= whole.length * 0.8; // crédit du livre, légende…
@@ -715,7 +726,7 @@
         } else prevWasIng = false;
         continue;
       }
-      if (e.kind === "ing" || (e.kind === "maybe" && prevWasIng)) {
+      if (!e.step && (e.kind === "ing" || (e.kind === "maybe" && prevWasIng))) {
         e.items.forEach((t) => ingredients.push({ ...parseIngredient(t), section: e.section || undefined }));
         prevWasIng = true;
       } else if (e.kind !== "heading" || e.step) {
@@ -757,12 +768,12 @@
     // … sinon paragraphes sous un titre "Préparation"
     if (steps.length < 2) {
       // On s'arrête au premier texte qui n'est plus la recette (crédit du livre en italique, « Découvrez aussi », signature…)
-      const END = /^(?:d[ée]couvre[zr]?|[àa] lire|lire aussi|voir aussi|retrouve[zr]?|[ée]crit par|par la r[ée]daction|cr[ée]dits?|photos?\s*:|©|source\s*:|recette (?:extraite|issue|tir[ée]e)|extrait d)/i;
+      const END = /^(?:d[ée]couvre[zr]?|[àa] lire|lire aussi|voir aussi|retrouve[zr]?|[ée]crit par|publi[ée]e? par|par la r[ée]daction|cr[ée]dits?|photos?\s*:|©|source\s*:|recette (?:extraite|issue|tir[ée]e)|extrait d)/i;
       steps = [];
       for (const e of entries) {
         if (!e.step || e.kind === "heading" || e.kind === "list" || !e.text || e.text.length < 20) continue;
         if (END.test(e.text) || e.italic || /\d\s*€|€\s*\d|[ée]d(?:\.|itions?)\s+[A-Z]/.test(e.text)) { if (steps.length >= 2) break; continue; }
-        steps.push({ text: e.text.replace(STEP_NUMBERING, "").trim() });
+        steps.push({ text: e.text.replace(STEP_NUMBERING, "").trim(), section: e.section || undefined });
       }
     }
 
