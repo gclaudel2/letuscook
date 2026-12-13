@@ -1810,7 +1810,9 @@
   }
   /** Texte de lien qui n'est pas un titre de recette (« Lire plus », « Voir la recette »…). */
   const GENERIC_LINK = /^(?:lire|voir|découvrir|decouvrir|en savoir|read|see|more|plus|suite|la suite|cliquez|>|›|»|→)(?:\s|$)|^(?:lire|voir) (?:la )?(?:suite|plus|recette|l'article)|^(?:read|see) (?:more|recipe)|^(?:en )?savoir plus$/i;
-  const goodTitle = (t) => !!t && t.length >= 3 && !GENERIC_LINK.test(normSpace(t));
+  // badges posés sur les liens des listes (« Exclu A&G », « Nouveau », « Vidéo »…) : jamais un titre de recette
+  const BADGE_LINK = /^(?:exclu(?:sif|sive|sivit[ée])?|nouveau(?:t[ée])?|new|vid[ée]o|premium|abonn[ée]s?|sponsoris[ée]e?|partenaire|r[ée]serv[ée]e?|offerte?|gratuite?|top|hot|coup de c(?:oe|œ)ur|[àa] la une|recette(?: de chef)?|recettes?)(?![a-zà-ÿ])[^]{0,14}$/i;
+  const goodTitle = (t) => !!t && t.length >= 3 && !GENERIC_LINK.test(normSpace(t)) && !BADGE_LINK.test(normSpace(t).replace(/&amp;/g, "&"));
   /** Titre affichable d'une recette indexée : le texte du lien, sinon le titre tiré de l'adresse. */
   const indexTitle = (it) => (goodTitle(it.t) ? it.t : titleFromSlug(new URL(it.u).pathname));
   const titleFromSlug = (path) => {
