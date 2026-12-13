@@ -274,6 +274,10 @@
 
   .field-label { display: block; font-weight: 650; margin-bottom: 8px; }
   .book-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 10px; margin: 0 -2px; }
+  /* Carnets : une seule ligne, qu'on fait défiler de gauche à droite (« + Carnet » au bout) */
+  .book-chips.book-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-padding: 0 16px; }
+  .book-chips.book-row::-webkit-scrollbar { display: none; }
+  .book-chips.book-row > .book-chip { flex: none; }
   .book-chips::-webkit-scrollbar { display: none; }
   .book-chip {
     flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
@@ -1166,14 +1170,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.70.0"></script>
-<script src="extracteur.js?v=2.70.0"></script>
+<script src="config.js?v=2.70.1"></script>
+<script src="extracteur.js?v=2.70.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.70.0";
+const APP_VERSION = "2.70.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4874,7 +4878,7 @@ function renderCarnet() {
   const book = Books.get(cur);
   const inBook = sortBook(state.recipes.filter((r) => bookOf(r) === cur));
   if (state.carnetSel && state.carnetSelBook !== cur) state.carnetSel = null; // autre carnet : sélection effacée
-  const chips = h("div", { class: "book-chips", role: "tablist", "aria-label": "Carnets" },
+  const chips = h("div", { class: "book-chips book-row", role: "tablist", "aria-label": "Carnets" },
     books.map((b) => h("button", {
       type: "button", class: "book-chip", role: "tab", "aria-selected": String(b.id === cur),
       onclick: () => { Books.setCurrent(b.id); state.query = ""; renderHome(); if (b.shared) Sync.book(b.id); },
@@ -4887,6 +4891,10 @@ function renderCarnet() {
       ? `${others.length ? `Partagé avec ${others.join(", ")}` : "Partagé · invitez quelqu'un"} · ${agoText(book.lastSync)}`
       : cur === LOCAL_BOOK ? "Privé, sur cet appareil" : "Carnet privé, sur cet appareil"),
     h("button", { type: "button", class: "btn small", onclick: () => openManageBook(Books.get(cur)) }, book.shared ? "Gérer" : "Options"));
+  requestAnimationFrame(() => {
+    const on = chips.querySelector('[aria-selected="true"]');
+    if (on && chips.scrollWidth > chips.clientWidth) chips.scrollLeft = Math.max(0, on.offsetLeft - chips.offsetLeft - 16);
+  });
   const head = [chips, books.length > 1 || book.shared ? info : null, book.error ? h("div", { class: "notice error" }, book.error) : null];
 
   if (!inBook.length) {
