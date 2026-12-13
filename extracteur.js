@@ -830,57 +830,86 @@
   }
 
   /** Photo → image redressée, en niveaux de gris, contrastée, ~2000 px : ce que l'OCR lit le mieux. */
-  function prepareImage(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const w0 = img.naturalWidth, h0 = img.naturalHeight;
-        const scale = Math.min(2, 2000 / Math.max(w0, h0));
-        const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
-        const canvas = document.createElement("canvas");
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, w, h);
-        try {
-          const data = ctx.getImageData(0, 0, w, h);
-          const px = data.data, n = w * h, hist = new Uint32Array(256), gray = new Uint8Array(n);
-          for (let i = 0; i < n; i++) {
-            const g = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000 | 0;
-            gray[i] = g; hist[g]++;
+  /** Photo → image ~2000 px, tournée de `rot` degrés, prête pour l'OCR : noir et blanc adaptatif (page jaunie,
+   *  verso qui transparaît, ombre) ou simple contraste renforcé. */
+  const loadImage = (file) => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new ExtractError("BAD_IMAGE", "Cette image n'a pas pu être ouverte.")); };
+    img.src = url;
+  });
+  function prepareImage(img, rot = 0, mode = "adapt", big = false) {
+    const w0 = img.naturalWidth, h0 = img.naturalHeight;
+    // petites photos (capture, image reçue par message) : agrandies davantage, le texte y est souvent fin
+    const scale = big && Math.max(w0, h0) < 1300 ? Math.min(3, 3000 / Math.max(w0, h0)) : Math.min(2, 2000 / Math.max(w0, h0));
+    const W = Math.round(w0 * scale), H = Math.round(h0 * scale);
+    const turn = rot % 180 !== 0;
+    const canvas = document.createElement("canvas");
+    canvas.width = turn ? H : W; canvas.height = turn ? W : H;
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (rot === 90) { ctx.translate(w, 0); ctx.rotate(Math.PI / 2); }          // quart de tour, sans décalage (pas de flou)
+    else if (rot === 270) { ctx.translate(0, h); ctx.rotate(-Math.PI / 2); }
+    else if (rot === 180) { ctx.translate(w, h); ctx.rotate(Math.PI); }
+    ctx.drawImage(img, 0, 0, W, H);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    try {
+      const data = ctx.getImageData(0, 0, w, h);
+      const px = data.data, n = w * h, gray = new Float32Array(n);
+      for (let i = 0; i < n; i++) gray[i] = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000 | 0;
+      if (mode === "adapt") {
+        // seuil local : chaque point est comparé à la moyenne de son voisinage (image intégrale)
+        const I = new Float64Array((w + 1) * (h + 1));
+        for (let y = 0; y < h; y++) {
+          let row = 0;
+          for (let x = 0; x < w; x++) { row += gray[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + row; }
+        }
+        const r = Math.max(8, Math.round(Math.max(w, h) / 60));
+        for (let y = 0; y < h; y++) {
+          const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+          for (let x = 0; x < w; x++) {
+            const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+            const sum = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+            const v = gray[y * w + x] < (sum / ((x1 - x0) * (y1 - y0))) * 0.85 ? 0 : 255;
+            px[(y * w + x) * 4] = px[(y * w + x) * 4 + 1] = px[(y * w + x) * 4 + 2] = v;
           }
-          let lo = 0, hi = 255, acc = 0;
-          for (; lo < 255 && (acc += hist[lo]) < n * 0.02; lo++);
-          acc = 0;
-          for (; hi > 0 && (acc += hist[hi]) < n * 0.02; hi--);
-          const span = Math.max(1, hi - lo);
-          for (let i = 0; i < n; i++) {
-            const v = Math.max(0, Math.min(255, ((gray[i] - lo) * 255) / span));
-            px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
-          }
-          ctx.putImageData(data, 0, 0);
-        } catch { /* image protégée : on garde la couleur */ }
-        resolve(canvas);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new ExtractError("BAD_IMAGE", "Cette image n'a pas pu être ouverte.")); };
-      img.src = url;
-    });
+        }
+      } else {
+        const hist = new Uint32Array(256);
+        for (let i = 0; i < n; i++) hist[gray[i] | 0]++;
+        let lo = 0, hi = 255, acc = 0;
+        for (; lo < 255 && (acc += hist[lo]) < n * 0.02; lo++);
+        acc = 0;
+        for (; hi > 0 && (acc += hist[hi]) < n * 0.02; hi--);
+        const span = Math.max(1, hi - lo);
+        for (let i = 0; i < n; i++) {
+          const v = Math.max(0, Math.min(255, ((gray[i] - lo) * 255) / span));
+          px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
+        }
+      }
+      ctx.putImageData(data, 0, 0);
+    } catch { /* image protégée : on garde la couleur */ }
+    return canvas;
   }
 
   /*
    * Lignes lues par Tesseract → lignes propres : on retire les mots hors de la colonne de texte (annotations dans
    * la marge, bord de la page voisine) et, en bout de ligne, les mots peu sûrs ou les signes isolés.
    */
-  function cleanOcrLines(rawLines, width) {
+  function cleanOcrPage(data, width) {
     // traits de la mise en page collés aux mots (« _PROPORTIONS », « poivre._ ») : retirés
     const tidy = (t) => String(t || "").replace(/^[_~—–]+|[_~—–]+$/g, "");
-    const words = rawLines.flatMap((l) => l.words || []);
+    const blocks = (data.blocks || []).filter((b) => b && b.bbox); // ordre de lecture de Tesseract (colonnes comprises)
+    const allLines = blocks.flatMap((bl) => (bl.paragraphs || []).flatMap((p) => p.lines || []));
+    const words = allLines.flatMap((l) => l.words || []);
     const good = words.filter((w) => w.confidence >= 85 && tidy(w.text).replace(/[^a-zà-ÿ0-9]/gi, "").length >= 3);
-    if (good.length < 8) return rawLines.map((l) => ({ text: normSpace(l.text || ""), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0 })).filter((l) => l.text);
+    if (good.length < 8) {
+      return (data.lines || []).map((l) => ({ text: normSpace(l.text || ""), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0 })).filter((l) => l.text);
+    }
     const pct = (arr, p) => { const v = [...arr].sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round((v.length - 1) * p)))]; };
     const tol = width * 0.02;
-    const left = pct(good.map((w) => w.bbox.x0), 0.03) - tol;   // colonne de texte : là où sont les mots sûrs
+    const left = pct(good.map((w) => w.bbox.x0), 0.03) - tol;   // zone de texte : là où sont les mots sûrs
     const right = pct(good.map((w) => w.bbox.x1), 0.97) + tol;
     const outside = (w) => { const c = (w.bbox.x0 + w.bbox.x1) / 2; return c < left || c > right; };
     const letters = (t) => (t.match(/[a-zà-ÿ0-9]/gi) || []).length;
@@ -889,25 +918,49 @@
     const junk = (w) => {
       const t = tidy(w.text), c = w.confidence;
       if (!t) return true;
-      if (outside(w)) return c < 95;                                        // annotation dans la marge
+      if (outside(w)) return c < 60 || (letters(t) <= 3 && c < 95);         // annotation dans la marge
       if (!letters(t)) return c < 90;                                       // signe isolé (|, #, =…)
       if (odd(t)) return c < 85;                                            // fragment avec des signes bizarres
       if (numeric(t)) return c < 40;
       if (c < 45) return letters(t) <= 3 || (c < 25 && letters(t) < 5);    // mot très peu sûr
       return c < 70 && (letters(t) <= 2 || letters(t) / t.length < 0.6);   // fragment douteux
     };
-    const out = [];
-    for (const l of rawLines) {
+    const cleanLine = (l) => {
       let ws = (l.words || []).filter((w) => tidy(w.text));
       while (ws.length && junk(ws[0])) ws.shift();
       while (ws.length && junk(ws[ws.length - 1])) ws.pop();
-      ws = ws.filter((w) => !outside(w) || w.confidence >= 95);   // annotation collée au texte
-      if (!ws.length) continue;
+      ws = ws.filter((w) => !outside(w) || w.confidence >= 60 && letters(tidy(w.text)) > 3); // annotation collée au texte
+      if (!ws.length) return null;
       const avg = ws.reduce((x, w) => x + w.confidence, 0) / ws.length;
       const text = normSpace(ws.map((w) => tidy(w.text)).join(" "));
-      if (avg < 50 || !/[a-zà-ÿ0-9]{2}/i.test(text)) continue;
-      out.push({ text, h: Math.max(...ws.map((w) => w.bbox.y1)) - Math.min(...ws.map((w) => w.bbox.y0)) });
+      if (avg < 50 || !/[a-zà-ÿ0-9]{2}/i.test(text)) return null;
+      return { text, h: Math.max(...ws.map((w) => w.bbox.y1)) - Math.min(...ws.map((w) => w.bbox.y0)) };
+    };
+    const out = [];
+    const blank = () => { if (out.length && !out[out.length - 1].blank) out.push({ blank: true, text: "", h: 0 }); };
+    for (const bl of blocks) {
+      const paras = (bl.paragraphs || []).map((p) => (p.lines || []).map(cleanLine).filter(Boolean)).filter((p) => p.length);
+      const lines = paras.flat();
+      if (!lines.length) continue;
+      // colonne étroite de libellés (« Ingrédients / principaux », « Ustensiles / de préparation ») : un seul titre de rubrique
+      const narrow = bl.bbox && bl.bbox.x1 - bl.bbox.x0 < (right - left) * 0.25;
+      const labelText = lines.map((l) => l.text).join(" ");
+      // colonne de libellés lue d'un bloc (« Ingrédients principaux Crème d'accompagnement Ustensiles… ») : on l'écarte
+      const LABELS = /ingr[ée]d|ustensil|mat[ée]riel|accompagn|garniture|pr[ée]sentation|d[ée]cor/gi;
+      if (lines.length >= 4 && lines.every((l) => l.text.length <= 24 && !/\d/.test(l.text)) && (labelText.match(LABELS) || []).length >= 2) continue;
+      if (narrow && lines.length <= 5 && lines.every((l) => l.text.length <= 24 && !/\d/.test(l.text))
+        && (lines.length >= 2 || /ingr[ée]d|ustensil|mat[ée]riel|accompagn|garniture|d[ée]cor|sauce|p[âa]te|farce|cr[èe]me|gla[çc]age|sirop|marinade/i.test(labelText))) {
+        // libellé de marge (« Ingrédients principaux ») : sa place dans le texte lu n'est pas fiable, on l'écarte
+        continue;
+      }
+      for (const p of paras) {
+        // mot isolé dans son paragraphe (bout de ligne coupé au bord de la photo) : sauf s'il annonce une rubrique
+        if (p.length === 1 && !/\s/.test(p[0].text) && !/\d/.test(p[0].text)
+          && !/^(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|mat[ée]riel|ustensiles?|garniture|sauce|astuces?|conseils?|d[ée]coration|finition|r[ée]alisation)\b/i.test(p[0].text)) continue;
+        blank(); out.push(...p);
+      }
     }
+    while (out.length && out[out.length - 1].blank) out.pop();
     return out;
   }
 
@@ -923,6 +976,8 @@
     let worker;
     try {
       worker = await T.createWorker("fra", 1, OCR_OPTIONS);
+      // découpage automatique de la page : colonnes, encadrés (par défaut, Tesseract lit tout comme un seul bloc)
+      await worker.setParameters({ tessedit_pageseg_mode: "3", preserve_interword_spaces: "1" });
     } catch (err) {
       log("Module de lecture indisponible", "error");
       throw new ExtractError("OCR_UNAVAILABLE", `Le module de lecture (Tesseract) n'a pas pu démarrer (${err?.message || err}).`);
@@ -931,11 +986,28 @@
     try {
       for (let i = 0; i < list.length; i++) {
         log(list.length > 1 ? `Lecture de la photo ${i + 1}/${list.length} (10 à 20 s)…` : "Lecture de la photo (10 à 20 s)…", "run");
-        const canvas = await prepareImage(list[i]);
-        const { data } = await worker.recognize(canvas);
-        const clean = cleanOcrLines(data.lines || [], canvas.width);
-        texts.push(clean.length ? clean.map((l) => l.text).join("\n") : data.text || "");
-        clean.forEach((l) => lines.push({ text: l.text, h: l.h, photo: i }));
+        const img = await loadImage(list[i]);
+        const score = (d) => (d.words || []).filter((w) => w.confidence >= 80).length;
+        const read = async (rot, mode, big) => {
+          const canvas = prepareImage(img, rot, mode, big);
+          const { data } = await worker.recognize(canvas);
+          return { data, width: canvas.width, n: score(data) };
+        };
+        let best = await read(0, "stretch");
+        // presque rien de sûr (page jaunie, verso qui transparaît) : on réessaie en noir et blanc adaptatif
+        if (best.n < 80) { const alt = await read(0, "adapt", true); if (alt.n > best.n * 1.3) best = alt; }
+        // photo prise de travers (lignes verticales) : on essaie un quart de tour dans chaque sens
+        const vertical = (best.data.lines || []).filter((l) => l.bbox && l.text.trim().length > 6);
+        if (vertical.length && vertical.filter((l) => l.bbox.y1 - l.bbox.y0 > (l.bbox.x1 - l.bbox.x0) * 1.5).length > vertical.length * 0.4) {
+          log("Photo tournée : redressement…", "run");
+          // lignes verticales : la photo redressée se lit dans l'ordre normal, on la préfère si elle est presque aussi lisible
+          let turned = null;
+          for (const rot of [90, 270]) { const alt = await read(rot, "stretch"); if (!turned || alt.n > turned.n) turned = alt; }
+          if (turned && turned.n >= best.n * 0.8) best = turned;
+        }
+        const clean = cleanOcrPage(best.data, best.width);
+        texts.push(clean.length ? clean.map((l) => l.text).join("\n") : best.data.text || "");
+        clean.filter((l) => !l.blank).forEach((l) => lines.push({ text: l.text, h: l.h, photo: i }));
       }
     } finally {
       try { await worker.terminate(); } catch { /* */ }
@@ -1018,16 +1090,16 @@
    */
   const OCR_BULLET = /^[\s•●▪■◦·*»>~=_|©®¢°o◆◇►▶✓✔-]{1,3}\s+(?=\S)/;
   const OCR_ING_HEAD = /^(?:les?\s+)?ingr[ée]dients?\b[^.]{0,40}$/i;
-  const OCR_STEP_HEAD = /^(?:la\s+)?(?:pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|d[ée]roul[ée]|m[ée]thode|recette|progression)\s*:?\s*$/i;
+  const OCR_STEP_HEAD = /^(?:la\s+)?(?:pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|d[ée]roul[ée]|m[ée]thode|recette|progression|finition)(?:\s*:?\s*$|\s+(?:des?|du|de la|et)\s+[^\d:]{2,40}:?\s*$)/i;
   const OCR_STOP = /^(?:astuces?|conseils?|le conseil|bon [àa] savoir|variantes?|notes?|le petit plus|accord mets|vin conseill)/i;
-  const OCR_STEP_START = /^(?:[ée]tape\s*)?\d{1,2}\s*[.)/:–-]\s*(?=\S)/i;
+  const OCR_STEP_START = /^(?:[ée]tape\s*)?\d{1,2}\s*[.,)/:–-]\s*(?=[A-ZÀ-Ýa-zà-ÿ])/i;
   const OCR_SECTION = /^(?:(?:pour|la|le|les|l['’])\s.{2,45}|[^\d,]{2,40}):\s*$/i;
 
   function recipeFromText(raw, opts = {}) {
     // 1. Lignes nettoyées (lignes vides = fin de paragraphe), mots coupés recollés
     const src = String(raw || "").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl")
       // puces « ● » au fil du texte, souvent lues « e », « © », « o » : une nouvelle ligne à puce (« e Sortir le beurre »)
-      .replace(/(^|\n|[.!:;]\s*|\s)[e©®•●▪◦·o]\s+(?=[A-ZÀ-Ý][a-zà-ÿ])/g, (m, before) => (/[.!:;]/.test(before) ? before.trimEnd() : before.trim() ? before : before) + "\n• ")
+      .replace(/(^|\n|[.!:;]\s*|\s)[e©®•●▪◦·o&@]\s+(?=[A-ZÀ-Ý][a-zà-ÿ])/g, (m, before) => (/[.!:;]/.test(before) ? before.trimEnd() : before.trim() ? before : before) + "\n• ")
       .split("\n");
     const L = [];
     for (let i = 0; i < src.length; i++) {
@@ -1040,18 +1112,54 @@
       if (prev && !prev.blank && /[a-zà-ÿ]-$/i.test(prev.text) && /^[a-zà-ÿ]/.test(line)) { prev.text = prev.text.slice(0, -1) + line; continue; }
       L.push({ text: line, bullet });
     }
+    // Erreurs de lecture courantes des unités : « 1/21 » (1/2 l), « 10c| » (10 cl)
+    for (const l of L) if (!l.blank) l.text = l.text.replace(/\b(\d\/\d)1\b(?=\s+d)/g, "$1 l").replace(/(\d)\s?c[|I]\b/g, "$1 cl");
     const lines = L.filter((l) => !l.blank);
     if (!lines.length) return null;
     const fullText = normSpace(lines.map((l) => l.text).join(" "));
 
     const isIngLine = (t) => hasQty(t) && t.length <= 90 && !(/[.!?]\s+[A-ZÀ-Ý]/.test(t)) && !IMPERATIVE.test(t.replace(/^\S+\s+\S+/, ""));
-    const isTimeLine = (t) => /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^pour\s+\d+\s*(?:personnes?|pers|parts?|portions?)/i.test(t)
+    const isTimeLine = (t) => /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^(?:march[ée]\s+)?pour\s+\d+(?:\s*(?:à|-|–)\s*\d+)?\s*(?:personnes?|pers|parts?|portions?)/i.test(t)
       || (t.length <= 80 && /\b(?:cuisson|repos|pr[ée]paration|attente|marinade)\s*:\s*\d/i.test(t))
       || /^(?:r[ée]alisation|difficult[ée]|niveau|co[uû]t|budget)\s*:\s*(?:tr[èe]s\s+)?(?:facile|simple|moyen\w*|difficile|[ée]lev[ée]|bon march[ée]|abordable|cher|\S+\s*\.?$)/i.test(t)
       || /^(?:proportions?|quantit[ée]s?)\s+pour\s+\d/i.test(t);
     const VERB_START = /^(?:faire|mettre|laisser|prendre|battre|cuire|fondre|remettre|r[ée]duire|[a-zàâçéèêëîïôûùüÿœ]{3,}(?:er|ir|ez))\b/i;
+    const UTENSIL_LINE = /^\d+\s+(?:couteaux?|saladiers?|rouleaux?|assiettes?|sauci[èe]res?|moules?|casseroles?|po[êe]les?|plats?)\b/i;
+    const isStepStartLoose = (t) => VERB_START.test(t) && t.split(" ").length >= 3 || IMPERATIVE.test(t.split(" ")[0]);
     const isStepStart = (t) => (VERB_START.test(t) && t.split(" ").length >= 3 || IMPERATIVE.test(t.split(" ")[0])) && !hasQty(t.split(",")[0]);
     const isSection = (t) => OCR_SECTION.test(t) && !hasQty(t) && !OCR_STEP_HEAD.test(t) && !OCR_ING_HEAD.test(t.replace(/:$/, ""));
+
+    // 1 bis. Ingrédients rédigés en une phrase (« 1kg de petits pois…, 10cl d'huile…, poivre, Tabasco… ») : une ligne par ingrédient
+    if (!L.some((l) => !l.blank && OCR_ING_HEAD.test(l.text))) {
+      const qtyRe = /\b\d+(?:[.,/]\d+)?\s*(?:kg|g|mg|cl|dl|ml|l|c\.|cuill|pinc|sachet|pot|verre|tasse|tranche|gousse|botte|poign)/gi;
+      for (let i = 0; i < L.length; i++) {
+        if (L[i].blank) continue;
+        let j = i; const parts = [];
+        while (j < L.length && !L[j].blank) parts.push(L[j++].text);
+        while (j < L.length - 1 && L[j].blank && !/\.\s*$/.test(parts[parts.length - 1]) && /,\s*\S*$/.test(parts.join(" ").slice(-40)) && L[j + 1] && !L[j + 1].blank && /^[a-zà-ÿ]/.test(L[j + 1].text)) {
+          j++;
+          while (j < L.length && !L[j].blank) parts.push(L[j++].text);
+        }
+        const para = parts.join(" ").replace(/-\s+(?=[a-zà-ÿ])/g, "");
+        const head = para.split(/(?<=\.)\s+(?=\S)/)[0]; // la liste s'arrête au premier point
+        const longLines = parts.length && parts.reduce((x, t) => x + t.length, 0) / parts.length >= 55 && parts.some((t) => t.length > 70);
+        if (longLines && (head.match(/,/g) || []).length >= 3 && (head.match(qtyRe) || []).length >= 2 && !isStepStartLoose(head) && head.length > 60) {
+          const items = []; let depth = 0, cur = "";
+          for (const ch of head.replace(/\.$/, "")) {
+            if (ch === "(") depth++; else if (ch === ")") depth = Math.max(0, depth - 1);
+            if (ch === "," && depth === 0) { items.push(cur); cur = ""; } else cur += ch;
+          }
+          items.push(cur);
+          const rest = para.slice(head.length).trim();
+          const repl = [{ text: "Ingrédients" }, ...items.map((t) => ({ text: normSpace(t), bullet: true })).filter((x) => x.text), { blank: true }, { text: "Préparation" }];
+          if (rest) repl.push({ text: rest.replace(/^\d{1,2}\s+(?=[A-ZÀ-Ý])/, "") });
+          L.splice(i, j - i, ...repl);
+          break;
+        }
+        if (isStepStartLoose(para)) break; // on est déjà dans les étapes
+        i = j;
+      }
+    }
 
     // 2. Repères : rubrique ingrédients, rubrique étapes
     const idx = (re, from = 0) => L.findIndex((l, i) => i >= from && !l.blank && re.test(l.text.replace(/\s*:\s*$/, "")) && !/\d/.test(l.text.replace(/pour\s+\d+.*$/i, "")));
@@ -1062,27 +1170,41 @@
       // pas de titre « Ingrédients » : premier groupe d'au moins 2 lignes avec quantité
       for (let i = 0; i < L.length - 1; i++) {
         if (L[i].blank || !isIngLine(L[i].text)) continue;
-        const next = L.slice(i + 1).find((l) => !l.blank);
-        if (next && isIngLine(next.text)) { iIng = i - 1; break; }
+        const next = L.slice(i + 1).filter((l) => !l.blank).slice(0, 6); // une autre ligne avec quantité tout près
+        if (next.some((l) => isIngLine(l.text)) && !UTENSIL_LINE.test(L[i].text)) { iIng = i - 1; break; }
       }
     }
-    const looksLikeStep = (t) => !hasQty(t) && (t.length > 45 || /[.!?]\s+\S/.test(t) || (/[.!]$/.test(t) && t.length > 25));
+    const noRefs = (t) => t.replace(/\b(?:p|pp|page)\.?\s*\d+/gi, "").replace(/\(voir[^)]*\)?/gi, ""); // « (voir recette p. 452) »
+    const looksLikeStep = (t0) => { const t = noRefs(t0); return !hasQty(t) && (t.length > 45 || /[.!?]\s+\S/.test(t) || (/[.!]$/.test(t) && t.length > 25)); };
 
     // 3. Ingrédients
     const ingredients = [];
     let section;
     let endIng = iStep >= 0 ? iStep : L.length;
     if (iIng >= -1 && (iIng >= 0 || L.some((l) => !l.blank && isIngLine(l.text)))) {
-      let last = null;
+      let last = null, skipping = false;
       for (let i = iIng + 1; i < endIng; i++) {
         const l = L[i];
-        if (l.blank) { last = null; continue; }
+        if (l.blank) { if (!(last && /\([^)]*$/.test(last.raw))) last = null; continue; }
         const t = l.text;
         if (OCR_STOP.test(t)) { endIng = i; break; }
+        // « Matériel », « Ustensiles » : la liste qui suit n'est pas faite d'ingrédients
+        if (/^(?:le\s+)?(?:mat[ée]riel|ustensiles?)\b/i.test(t)) { skipping = true; last = null; continue; }
+        if (skipping) {
+          if (!(isStepStart(t) || OCR_STEP_HEAD.test(t.replace(/\s*:\s*$/, "")) || OCR_ING_HEAD.test(t) || isSection(t) && !/ustensil|mat[ée]riel/i.test(t))) continue;
+          skipping = false;
+          if (isStepStart(t)) { endIng = i; break; } // le matériel est suivi des étapes
+        }
         if (isTimeLine(t)) continue;
+        // titre en capitales (« UNE TARTE AUX POMMES SANS COMPOTE ») : pas un ingrédient
+        if (t === t.toUpperCase() && /[A-ZÀ-Ý]{3}.*\s.*[A-ZÀ-Ý]{3}/.test(t) && !/\d\s*(?:g|kg|cl|ml|l)\b/i.test(t)) { last = null; continue; }
         if (isSection(t)) { section = t.replace(/\s*:\s*$/, ""); last = null; continue; }
-        if (iStep < 0 && (looksLikeStep(t) || (l.bullet || i > iIng + 1) && isStepStart(t) || OCR_STEP_START.test(t) && !hasQty(t.replace(OCR_STEP_START, "")) && t.length > 30)) { endIng = i; break; }
-        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && !/,$/.test(last.raw) && last.raw.length + t.length < 120) {
+        if (last && !l.bullet && /^[a-zà-ÿ(]/.test(t) && !hasQty(t) && !isStepStart(t) && t.length <= 60 && !/[.!]$/.test(last.raw) && last.raw.length + t.length < 200) {
+          last.raw += " " + t; Object.assign(last.ing, parseIngredient(last.raw)); continue;
+        }
+        if ((l.bullet || i > iIng + 1) && isStepStart(t) || iStep < 0 && (looksLikeStep(t) || OCR_STEP_START.test(t) && !hasQty(t.replace(OCR_STEP_START, "")) && t.length > 30)) { endIng = i; break; }
+        const openParen = last && /\([^)]*$/.test(last.raw);
+        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && (openParen || !/,$/.test(last.raw)) && last.raw.length + t.length < (openParen ? 260 : 120)) {
           last.raw += " " + t; Object.assign(last.ing, parseIngredient(last.raw)); continue; // suite de la ligne précédente
         }
         const items = !hasQty(t) && t.includes(",") && t.length <= 70 ? splitItems(t)
@@ -1096,7 +1218,7 @@
     }
 
     // 4. Étapes
-    let stepFrom = iStep >= 0 ? iStep + 1 : endIng;
+    let stepFrom = iStep >= 0 && iStep === endIng ? iStep + 1 : endIng; // étapes repérées avant un titre (« LA RECETTE ») : on part de là
     const steps = [];
     let cur = null, stepSection, markedSteps = 0;
     const flush = () => { if (cur && normSpace(cur.text).length >= 8) steps.push({ text: normSpace(cur.text), section: cur.section }); cur = null; };
@@ -1106,7 +1228,8 @@
       if (l.blank) { newPara = true; continue; }
       const t = l.text;
       if (OCR_STOP.test(t)) break;
-      if (isTimeLine(t) || OCR_STEP_HEAD.test(t.replace(/\s*:\s*$/, ""))) continue;
+      if (OCR_STEP_HEAD.test(t.replace(/\s*:\s*$/, ""))) { flush(); newPara = true; continue; } // « Préparation », « LA RECETTE » : nouvelle partie
+      if (isTimeLine(t)) continue;
       if (isSection(t) && t.length <= 45) { flush(); stepSection = t.replace(/\s*:\s*$/, ""); newPara = true; continue; }
       const numbered = OCR_STEP_START.test(t) && !isIngLine(t.replace(OCR_STEP_START, ""));
       const prevEnded = cur && /[.!]$/.test(cur.text);
@@ -1139,6 +1262,28 @@
       steps.splice(0, steps.length, ...out);
     }
 
+    // Paragraphe qui ne donne aucune consigne (« par Norma Pielli… Nous l'avons testée… ») : présentation, pas une étape
+    const instructs = (sentence) => {
+      const w = sentence.replace(/^[^a-zà-ÿ]+/i, "").split(/\s+/).slice(0, 7);
+      return OCR_STEP_START.test(sentence) || w.some((x) => IMPERATIVE.test(x) || /^(?:faire|mettre|laisser|prendre|battre|cuire|fondre|remettre)$/i.test(x)
+        || /^[a-zàâçéèêëîïôûùüÿœ']{3,}(?:er|ir)$/i.test(x.replace(/^[ldsmtcj]'/i, "").replace(/[,.;:!]+$/, "")));
+    };
+    const intro = [];
+    if (steps.length >= 2) {
+      const doing = steps.map((st) => st.text.split(/(?<=[.!?])\s+/).some(instructs));
+      if (doing.filter(Boolean).length >= 2) {
+        for (let k = steps.length - 1; k >= 0; k--) if (!doing[k]) intro.unshift(steps.splice(k, 1)[0].text);
+      }
+    }
+
+    // ustensiles mêlés aux ingrédients (« 1 couteau d'office », « 1 saladier ») : retirés
+    const UTENSIL = /^(?:\d+\s+)?(?:grands?\s+|petits?\s+)?(?:couteaux?|saladiers?|rouleaux? [àa] p[âa]tisserie|assiettes?|sauci[èe]res?|plats? [àa] (?:gratin|four|tarte)|moules?|casseroles?|po[êe]les?|fouets?|spatules?|planches?|[ée]conomes?|mixeurs?|robots?|tamis|passoires?|bols?|cercles?|plaques?|cocottes?|sauteuses?|marmites?|ramequins?|poches? [àa] douille|douilles?|thermom[èe]tres?|balances?|batteurs?|r[âa]pes?|louches?|[ée]cumoires?)\b/i;
+    for (let k = ingredients.length - 1; k >= 0; k--) if (UTENSIL.test(ingredients[k].raw || "")) ingredients.splice(k, 1);
+    for (const ing of ingredients) {
+      const raw = ing.raw || "";
+      if ((raw.match(/\(/g) || []).length > (raw.match(/\)/g) || []).length) Object.assign(ing, parseIngredient(raw + ")"), { section: ing.section });
+    }
+
     if (!ingredients.length && !steps.length) return null;
 
     // Mots mal lus dans les ingrédients (« fäfine ») : corrigés d'après les mêmes mots, mieux lus, dans les étapes
@@ -1158,8 +1303,7 @@
       const fixed = (ing.raw || "").replace(/[a-zà-ÿœ]{4,}/gi, (w) => {
         const p = plain(w);
         const strange = /[äöåøßãõ]/i.test(w);
-        if (!strange && vocab.has(p)) return w;
-        if (!strange && p.length < 6) return w; // mots courts : trop de risque de confondre
+        if (!strange) return w; // seuls les mots avec des lettres étrangères au français (« fäfine ») sont corrigés
         let best = null, bd = 9;
         for (const [k, v] of vocab) {
           if (/(?:ez|ons|ent)$/.test(k)) continue; // jamais vers un verbe conjugué (« poivre » → « poivrez »)
@@ -1176,6 +1320,8 @@
     const headLimit = firstMark.length ? Math.min(...firstMark) : Math.min(L.length, 6);
     const headTexts = L.slice(0, Math.max(0, headLimit)).filter((l) => !l.blank).map((l) => l.text)
       .filter((t) => /[a-zà-ÿ]{3}/i.test(t) && t.length <= 90 && !isTimeLine(t) && !hasQty(t));
+    const titleOk = (t) => !/^(?:la\s+)?recettes?\s*:?$/i.test(t) && !(/^[A-ZÀ-Ý]{2,8}$/.test(t)) && /[a-zà-ÿ]{3}/i.test(t);
+    for (let k = headTexts.length - 1; k >= 0; k--) if (!titleOk(headTexts[k])) headTexts.splice(k, 1);
     let title = headTexts[0];
     const big = (opts.lines || []).filter((x) => x.photo === 0 && x.h > 0).slice(0, 12)
       .map((x) => ({ t: normSpace(x.text).replace(OCR_BULLET, ""), h: x.h }))
@@ -1185,7 +1331,8 @@
       const k = big.indexOf(top);
       let from = k, to = k; // lignes voisines écrites presque aussi gros : même titre
       while (from > 0 && big[from - 1].h >= top.h * 0.6) from--;
-      while (to < big.length - 1 && big[to + 1].h >= top.h * 0.6 && big[to + 1].t.length <= 40) to++;
+      while (to < big.length - 1 && big[to + 1].h >= top.h * 0.6 && big[to + 1].t.length <= 40 && !/\d/.test(big[to + 1].t)) to++;
+      while (from < k && /\d/.test(big[from].t)) from++;
       title = big.slice(from, to + 1).map((x) => x.t.replace(/[.:]+$/, "")).join(" ");
     }
 
@@ -1205,6 +1352,7 @@
       yieldText: serv ? normSpace(serv[0]) : undefined,
       prepTimeMin, cookTimeMin,
       totalTimeMin: totalOf(prepTimeMin, cookTimeMin, null),
+      description: intro.length ? intro.join(" ") : undefined,
       ingredients,
       steps,
       extractedVia: "photo",
