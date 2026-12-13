@@ -45,7 +45,8 @@
     }
     let m; try { m = localStorage.getItem(ANALYSIS_KEY); } catch { /* */ }
     if (m && modes.includes(m)) return m;
-    return modes.includes("apple") ? "apple" : modes.includes("gemini") ? "gemini" : "none";
+    // Par défaut : l'IA du téléphone si elle existe, sinon Tesseract (lecture intégrée, sans IA). Gemini seulement si on le choisit.
+    return modes.includes("apple") ? "apple" : "none";
   }
   function setAnalysisMode(m) { try { localStorage.setItem(ANALYSIS_KEY, m); } catch { /* */ } }
   /** Choix enregistré dans les réglages, même s'il n'est pas encore utilisable (Gemini sans clé). */
@@ -797,28 +798,32 @@
   }
 
 
-  // ── Photo d'une recette : lecture du texte SUR L'IPHONE (Tesseract.js), puis découpage sans IA ──
+  // ── Photo d'une recette : lecture du texte SUR LE TÉLÉPHONE (Tesseract.js), puis découpage sans IA ──
   /*
-   * Le module de lecture (OCR) est chargé seulement au premier usage, depuis jsDelivr.
-   * Les données de langue (français) sont gardées par Tesseract dans le navigateur : ensuite ça marche hors ligne.
-   * Aucune photo n'est envoyée nulle part.
+   * Tesseract est intégré à l'appli (dossier ocr/ : module, moteur et français) : rien n'est téléchargé ailleurs,
+   * ça marche hors ligne, et aucune photo n'est envoyée nulle part.
    */
-  const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+  const OCR_BASE = new URL("ocr/", location.href).href;
+  const TESSERACT_URL = OCR_BASE + "tesseract.min.js";
+  const OCR_OPTIONS = {
+    workerPath: OCR_BASE + "worker.min.js",
+    corePath: OCR_BASE + "core",
+    langPath: OCR_BASE + "lang",
+    workerBlobURL: false, // le module est servi par l'appli elle-même (aussi dans les apps iPhone et Android)
+  };
   let tesseractLoading = null;
   function loadTesseract() {
     if (window.Tesseract) return Promise.resolve(window.Tesseract);
     if (!tesseractLoading) {
       tesseractLoading = new Promise((resolve, reject) => {
         const s = document.createElement("script");
-        s.src = TESSERACT_URL; s.async = true; s.crossOrigin = "anonymous";
+        s.src = TESSERACT_URL; s.async = true;
         s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error("module absent")));
         s.onerror = () => reject(new Error("chargement impossible"));
         document.head.append(s);
       }).catch((err) => {
         tesseractLoading = null;
-        throw new ExtractError("OCR_UNAVAILABLE", navigator.onLine === false
-          ? "La lecture des photos a besoin d'Internet la toute première fois (téléchargement du module). Réessayez une fois connecté."
-          : `Impossible de charger le module de lecture des photos (${err.message}).`);
+        throw new ExtractError("OCR_UNAVAILABLE", `Impossible de charger le module de lecture des photos (${err.message}).`);
       });
     }
     return tesseractLoading;
@@ -869,15 +874,15 @@
     const log = (message, status = "info") => { try { onProgress(message, status, Math.round(performance.now() - t0)); } catch { /* */ } };
     const list = [...files].filter((f) => f && /^image\//.test(f.type || "image/"));
     if (!list.length) throw new ExtractError("BAD_IMAGE", "Choisissez une photo.");
-    log(window.Tesseract ? "Module de lecture prêt" : "Chargement du module de lecture (la 1re fois : ~15 Mo, ensuite instantané)…", "run");
+    log(window.Tesseract ? "Module de lecture prêt" : "Chargement du module de lecture (Tesseract)…", "run");
     const T = await loadTesseract();
     log("Préparation de la lecture en français…", "run");
     let worker;
     try {
-      worker = await T.createWorker("fra", 1);
+      worker = await T.createWorker("fra", 1, OCR_OPTIONS);
     } catch (err) {
       log("Module de lecture indisponible", "error");
-      throw new ExtractError("OCR_UNAVAILABLE", "Le module de lecture n'a pas pu démarrer (connexion nécessaire la toute première fois).");
+      throw new ExtractError("OCR_UNAVAILABLE", `Le module de lecture (Tesseract) n'a pas pu démarrer (${err?.message || err}).`);
     }
     const texts = [], lines = [];
     try {

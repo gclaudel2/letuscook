@@ -1074,14 +1074,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.60.1"></script>
-<script src="extracteur.js?v=2.60.1"></script>
+<script src="config.js?v=2.61.0"></script>
+<script src="extracteur.js?v=2.61.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.60.1";
+const APP_VERSION = "2.61.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1089,7 +1089,7 @@ const EMBEDDED = location.protocol === "letuscook:" || location.hostname === "ap
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Importer */
-const ANALYSIS_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
+const ANALYSIS_LABEL = { none: "Tesseract (sans IA)", apple: LOCAL_AI, gemini: "Gemini" };
 /* Taille du texte des recettes (réglages, ou bouton « Aa » d'une recette) */
 const TextSize = {
   get: () => { try { return localStorage.getItem("zbc.textSize") || ""; } catch { return ""; } },
@@ -1112,7 +1112,7 @@ document.addEventListener("change", (e) => {
   if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome();
 });
 const ANALYSIS_DESC = {
-  none: "Lecture directe sur le téléphone : idéal pour les textes imprimés et les sites bien construits.",
+  none: "Tesseract lit le texte directement sur le téléphone, sans IA ni Internet : idéal pour les textes imprimés et les sites bien construits.",
   apple: `L'IA intégrée ${ANDROID ? "au téléphone (Gemini Nano)" : "à l'iPhone (Apple Intelligence)"} remet la recette au propre, même une vieille fiche manuscrite : gratuite, hors ligne, rien ne quitte votre téléphone.`,
   gemini: "Gemini (Google) lit les pages difficiles et les écritures les plus délicates. La photo ou la page est envoyée à Google via le relais.",
 };

@@ -1,0 +1,4 @@
+Lecture des photos sans IA (OCR) intégrée à Let Us Cook :
+- tesseract.js 5.1.1 et tesseract.js-core 5.1.1 — licence Apache 2.0 — https://github.com/naptha/tesseract.js
+- Tesseract OCR — licence Apache 2.0 — https://github.com/tesseract-ocr/tesseract
+- Données de langue française (fra, 4.0.0_best_int) — licence Apache 2.0 — https://github.com/tesseract-ocr/tessdata_best
