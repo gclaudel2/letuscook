@@ -107,6 +107,14 @@
       window.webkit.messageHandlers.letuscook.postMessage({ type: "ai-pairing", id, title: String(recipe.title || "").slice(0, 200), ingredients: ings, steps });
     });
   }
+  /** Accord vin et accompagnement par Gemini (via le relais, avec la clé de l'utilisateur ou celle du carnet partagé). */
+  async function geminiPairing(recipe, brief = "") {
+    const ings = (recipe.ingredients || []).map((i) => (typeof i === "string" ? i : i.raw || i.name || "")).filter(Boolean).slice(0, 40);
+    const steps = (recipe.steps || []).map((x) => String((x && x.text) || x || "")).join(" ").slice(0, 2500);
+    const res = await callWorker("/accord", { title: String(recipe.title || "").slice(0, 200), ingredients: ings, steps, brief: String(brief || "").slice(0, 900) });
+    if (!res || !res.pairing || !Array.isArray(res.pairing.wines) || !res.pairing.wines.length) throw new ExtractError("LLM_FAILED", "Pas de conseil.");
+    return res.pairing;
+  }
   /** Avec l'IA de l'iPhone ; texte trop long → nouvel essai plus court. */
   async function appleRecipeFrom(text, title, source) {
     try { return await appleAIRecipe(text, title, source); }
@@ -1455,7 +1463,7 @@
   }
 
   // ── Appels au relais ───────────────────────────────────────────
-  const AI_PATHS = new Set(["/ia", "/photo", "/voix", "/cle"]);
+  const AI_PATHS = new Set(["/ia", "/photo", "/voix", "/cle", "/accord"]);
   /** Recette écrite en texte (e-mail, note) remise en forme par l'IA du relais (Gemini). */
   async function textToRecipeAI(text, onProgress = () => {}) {
     const clean = String(text || "").trim().slice(0, 30000);
@@ -2364,6 +2372,7 @@
     CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey, SHARED_AI, sharedAi,
     analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
     get LOCAL_PAIRING() { return localPairingReady(); },
+    geminiPairing,
     get APPLE_AI() { return appleAvailable(); },
     get APPLE_AI_STATUS() { return appleStatus; },
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },

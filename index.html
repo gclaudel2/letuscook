@@ -1245,14 +1245,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.74.5"></script>
-<script src="extracteur.js?v=2.74.5"></script>
+<script src="config.js?v=2.75.0"></script>
+<script src="extracteur.js?v=2.75.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.74.5";
+const APP_VERSION = "2.75.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -6207,6 +6207,14 @@ function dishProfile(recipe, rules) {
   return lines.filter(Boolean).join("\n");
 }
 const pairingCache = new Map(); // conseils de l'IA du téléphone, par recette (le temps de la session)
+/** IA choisie dans les réglages pour l'accord mets-vins : "apple" (IA du téléphone), "gemini", ou null (pas d'IA → pas de bouton). */
+function pairingAI() {
+  const m = ZBC.analysisMode();
+  if (m === "apple" && ZBC.LOCAL_PAIRING) return "apple";
+  if (m === "gemini" && !ZBC.NO_AI) return "gemini";
+  return null;
+}
+
 function openPairing(recipe) {
   const close = () => dlg.close();
   const body = h("div", {});
@@ -6236,15 +6244,14 @@ function openPairing(recipe) {
       ...sides,
       via ? h("p", { class: "pair-via" }, via) : null);
   };
-  if (!ZBC.LOCAL_PAIRING) {
-    // IA du téléphone présente, mais app trop ancienne pour les accords : on le dit, avec les conseils classiques
-    draw(rules, ZBC.APP && ZBC.APPLE_AI && !ZBC.APP.aiPairing ? `Pour des conseils par l'${LOCAL_AI}, installez la dernière version de l'app${ANDROID ? "" : " (TestFlight)"}.` : "");
-    return;
-  }
-  const key = `${recipe.id || ""}|${recipe.title}|${(recipe.ingredients || []).length}`;
-  if (pairingCache.has(key)) { draw(pairingCache.get(key), `Conseils de l'${LOCAL_AI}`); return; }
-  body.replaceChildren(h("div", { class: "pair-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), `L'${LOCAL_AI} prépare ses conseils…`));
-  ZBC.localPairing(recipe, dishProfile(recipe, rules)).then((ai) => {
+  // l'IA choisie dans les réglages : celle du téléphone, ou Gemini
+  const ai = pairingAI();
+  if (!ai) { draw(rules); return; }
+  const who = ai === "gemini" ? "Gemini" : `l'${LOCAL_AI}`;
+  const key = `${ai}|${recipe.id || ""}|${recipe.title}|${(recipe.ingredients || []).length}`;
+  if (pairingCache.has(key)) { draw(pairingCache.get(key), `Conseils de ${who}`); return; }
+  body.replaceChildren(h("div", { class: "pair-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), `${who.charAt(0).toUpperCase() + who.slice(1)} prépare ses conseils…`));
+  (ai === "gemini" ? ZBC.geminiPairing(recipe, dishProfile(recipe, rules)) : ZBC.localPairing(recipe, dishProfile(recipe, rules))).then((ai) => {
     // réponses vides ou « null » de l'IA : écartées
     const real = (x) => typeof x === "string" ? x.trim() && !/^(?:null|undefined|none|aucun|-)$/i.test(x.trim()) : !!x;
     const p = { wines: (ai.wines || []).filter((w) => Array.isArray(w) ? real(w[0]) : real(w)).slice(0, 3), noAlcohol: real(ai.noAlcohol) ? ai.noAlcohol : rules.noAlcohol,
@@ -6252,8 +6259,8 @@ function openPairing(recipe) {
     if (!p.wines.length) p.wines = rules.wines;
     if (rules.isDessert) p.sides = [];
     pairingCache.set(key, p);
-    if (dlg.open) draw(p, `Conseils de l'${LOCAL_AI}`);
-  }).catch(() => { if (dlg.open) draw(rules); }); // pas d'IA, trop long ou refus : conseils classiques
+    if (dlg.open) draw(p, `Conseils de ${who}`);
+  }).catch((err) => { if (dlg.open) { draw(rules); toast(`${who.charAt(0).toUpperCase() + who.slice(1)} n'a pas répondu (${err?.message || "erreur"}) : conseils classiques affichés.`); } }); // trop long ou refus : conseils classiques
 }
 
 /* ════════════ Relire la photo d'une recette (autre analyse) ════════════ */
@@ -6752,7 +6759,7 @@ function renderRecipe(recipe, { saved }) {
     header.push(h("ul", { class: "chips", "aria-label": "En bref" },
       chips.map(([label, min]) => h("li", { class: "chip" }, `${label} `, h("b", {}, formatMinutes(min)))), extraChips));
   }
-  if (recipe.ingredients?.length || recipe.title) header.push(h("button", { type: "button", class: "pair-btn", onclick: () => openPairing(recipe) },
+  if ((recipe.ingredients?.length || recipe.title) && pairingAI()) header.push(h("button", { type: "button", class: "pair-btn", onclick: () => openPairing(recipe) },
     h("span", { "aria-hidden": "true" }, "🍷"), "Accord vin & accompagnement"));
   const source = safeHttpUrl(recipe.sourceUrl);
   if (source) header.push(h("a", { class: "source", href: source, target: "_blank", rel: "noopener noreferrer" }, "Source : ", h("span", {}, recipe.siteName || hostOf(source)), " ↗"));
