@@ -1049,6 +1049,8 @@ window.applyTheme = function (name) {
         <option value="forte">Forte : réagit aux gestes plus lointains</option>
       </select>
       <p class="x">Si l'étape avance toute seule quand vous bougez dans la cuisine, choisissez « Faible ».</p>
+      <label class="switch-row" style="margin-top:10px"><input type="checkbox" id="set-gesture-flip"> <span><strong>Inverser le sens du geste</strong></span></label>
+      <p class="x">Normalement, la main de gauche à droite avance et de droite à gauche revient. Cochez si c'est l'inverse sur votre téléphone.</p>
     </div>
     <div class="group">
       <button type="button" class="btn" id="btn-tuto" style="width:100%">Revoir le tuto de démarrage</button>
@@ -1074,14 +1076,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.63.1"></script>
-<script src="extracteur.js?v=2.63.1"></script>
+<script src="config.js?v=2.63.2"></script>
+<script src="extracteur.js?v=2.63.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.63.1";
+const APP_VERSION = "2.63.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1938,35 +1940,60 @@ function parseVoiceCommand(raw) {
  * La caméra de face voit la scène inversée : la droite de la personne est à gauche de l'image.
  */
 function createWaveDetector() {
-  let burstStart = 0, cooldownUntil = 0, needCalm = false, xs = [];
+  let burstStart = 0, cooldownUntil = 0, needCalm = false, hist = [];
+  const SIDE = 0.18; // part d'un tiers de l'image qui doit bouger pour que ce côté compte
+  /**
+   * Sens du passage, dans l'image : -1 = vers la gauche de l'image, +1 = vers la droite, 0 = incertain.
+   * On regarde quel côté de l'image s'anime le premier et lequel se calme le dernier : une main
+   * proche couvre presque toute l'image, mais elle entre toujours par un côté et sort par l'autre.
+   */
+  const direction = (from) => {
+    const h = hist.filter((f) => f.t >= from);
+    const on = (k) => h.findIndex((f) => f[k] >= SIDE);
+    const off = (k) => { for (let i = h.length - 1; i >= 0; i--) if (h[i][k] >= SIDE) return i; return -1; };
+    const lOn = on("left"), rOn = on("right"), lOff = off("left"), rOff = off("right");
+    let score = 0;
+    if (lOn >= 0 && rOn >= 0) score += Math.sign(rOn - lOn) * Math.min(2, Math.abs(rOn - lOn));
+    if (lOff >= 0 && rOff >= 0) score += Math.sign(rOff - lOff) * Math.min(2, Math.abs(rOff - lOff));
+    if (lOn >= 0 && rOn < 0) score += 1;   // seul le côté gauche a bougé : main venue de la gauche, ressortie à gauche → peu sûr
+    if (rOn >= 0 && lOn < 0) score -= 1;
+    if (Math.abs(score) >= 1) return Math.sign(score);
+    // secours : pente du centre du mouvement
+    const xs = h.filter((f) => f.cx != null).map((f) => f.cx);
+    if (xs.length >= 2) {
+      const n = xs.length, mx = (n - 1) / 2, my = xs.reduce((x, y) => x + y, 0) / n;
+      let num = 0, den = 0;
+      xs.forEach((x, i) => { num += (i - mx) * (x - my); den += (i - mx) * (i - mx); });
+      const shift = (num / den) * (n - 1);
+      if (Math.abs(shift) > 0.06) return Math.sign(shift);
+    }
+    return 0;
+  };
   return {
-    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; xs = []; },
-    /** → "next", "prev" ou false */
-    feed(motion, cx, now, threshold) {
+    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; hist = []; },
+    /** m = { share, cx, left, right } ; → "next", "prev" ou false. mirror : image de la caméra déjà inversée. */
+    feed(m, now, threshold, mirror = false) {
+      hist.push({ t: now, cx: m.cx, left: m.left || 0, right: m.right || 0 });
+      while (hist.length && now - hist[0].t > 2000) hist.shift();
+      const motion = m.share;
       if (needCalm) { if (motion < threshold * 0.4) needCalm = false; return false; }
       if (now < cooldownUntil) return false;
       if (motion >= threshold) {
-        if (!burstStart) { burstStart = now; xs = []; }
-        if (cx != null) xs.push(cx);
+        if (!burstStart) burstStart = now;
         if (now - burstStart > 1200) { burstStart = 0; needCalm = true; } // mouvement qui dure : on attend le calme
         return false;
       }
       if (burstStart && motion < threshold * 0.6) {
-        const dur = now - burstStart;
+        const dur = now - burstStart, start = burstStart;
         burstStart = 0;
         if (dur > 1000) return false;
         cooldownUntil = now + 1200;
-        // sens du passage : début et fin de la trace ; dans l'image, la droite de la personne est à gauche
-        // Pente de la trace sur tout le passage (plus fiable que début/fin : le bras qui suit la main
-        // tire le centre du mouvement vers le côté d'où elle vient, ce qui réduit l'écart mesuré)
-        if (xs.length >= 2) {
-          const n = xs.length, mx = (n - 1) / 2, my = xs.reduce((x, y) => x + y, 0) / n;
-          let num = 0, den = 0;
-          xs.forEach((x, i) => { num += (i - mx) * (x - my); den += (i - mx) * (i - mx); });
-          const shift = (num / den) * (n - 1);   // déplacement total estimé, en part de la largeur
-          if (shift > 0.06) return "prev";      // vers la droite de l'image = de droite à gauche pour la personne
-        }
-        return "next";                      // de gauche à droite, ou sens incertain : on avance
+        // on remonte un peu avant le début : la main entre dans l'image avant que le mouvement soit fort
+        let d = direction(start - 300);
+        if (mirror) d = -d;
+        // caméra de face : la droite de la personne est à gauche de l'image.
+        // Vers la droite de l'image = de droite à gauche pour la personne = étape précédente.
+        return d > 0 ? "prev" : "next";
       }
       return false;
     },
@@ -1976,12 +2003,19 @@ function createWaveDetector() {
 /** Part de l'image qui a changé (luminosité moyenne neutralisée : l'exposition auto ne compte pas)
  *  et position horizontale moyenne (0 à 1) de ce qui a changé. */
 function motionBetween(gray, prev, width) {
-  let a = 0, b = 0;
-  for (let i = 0; i < gray.length; i++) { a += gray[i]; b += prev[i]; }
-  a /= gray.length; b /= prev.length;
-  let changed = 0, sx = 0;
-  for (let i = 0; i < gray.length; i++) if (Math.abs((gray[i] - a) - (prev[i] - b)) > 28) { changed++; sx += i % width; }
-  return { share: changed / gray.length, cx: changed ? sx / changed / (width - 1) : null };
+  // Pas de correction de luminosité globale : une grosse main sombre fait baisser la moyenne de l'image,
+  // et la corriger ferait « bouger » tout le fond, ce qui efface le côté par où la main est entrée.
+  // Les réglages automatiques de la caméra sont lents : ils changent peu un pixel d'une image à l'autre.
+  const a = 0, b = 0;
+  let changed = 0, sx = 0, left = 0, right = 0;
+  const third = width / 3;
+  for (let i = 0; i < gray.length; i++) if (Math.abs((gray[i] - a) - (prev[i] - b)) > 28) {
+    const x = i % width;
+    changed++; sx += x;
+    if (x < third) left++; else if (x >= width - third) right++;
+  }
+  const per = gray.length / 3;
+  return { share: changed / gray.length, cx: changed ? sx / changed / (width - 1) : null, left: left / per, right: right / per };
 }
 
 const GESTURE_LEVELS = { faible: 0.38, normale: 0.26, forte: 0.16 };
@@ -2346,7 +2380,7 @@ const HandsFree = {
         const m = motionBetween(gray, this.prevGray, W);
         const meter = document.getElementById("motion-meter");
         if (meter) meter.style.transform = `scaleX(${Math.min(1, m.share / level())})`;
-        const way = this.detector.feed(m.share, m.cx, performance.now(), level());
+        const way = this.detector.feed(m, performance.now(), level(), store.get("zbc.gestureFlip", false));
         if (way) this.run({ type: way }, way === "prev" ? "👋 étape précédente" : "👋 étape suivante");
       }
       this.prevGray = gray;
@@ -5880,6 +5914,7 @@ function openSettings(section) {
   sitesUI.editing = null; sitesUI.test = null;
   renderSitesManager();
   $("#set-gesture").value = store.get("zbc.gestureLevel", "normale");
+  $("#set-gesture-flip").checked = !!store.get("zbc.gestureFlip", false);
   $("#set-theme").value = currentTheme();
   renderChefIndex();
   const dlg = $("#settings");
@@ -5900,6 +5935,7 @@ function openSettings(section) {
 
 $("#btn-tuto").addEventListener("click", () => { $("#settings").close("save"); Onboarding.show(); });
 $("#set-gesture").addEventListener("change", (e) => store.set("zbc.gestureLevel", e.target.value)); // pris en compte tout de suite
+$("#set-gesture-flip").addEventListener("change", (e) => store.set("zbc.gestureFlip", e.target.checked));
 $("#set-theme").addEventListener("change", (e) => {
   store.set("zbc.theme", window.applyTheme(e.target.value));
   syncThemeColor();
