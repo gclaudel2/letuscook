@@ -1074,14 +1074,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.62.1"></script>
-<script src="extracteur.js?v=2.62.1"></script>
+<script src="config.js?v=2.62.2"></script>
+<script src="extracteur.js?v=2.62.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.62.1";
+const APP_VERSION = "2.62.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1930,39 +1930,52 @@ function parseVoiceCommand(raw) {
   return null;
 }
 
-/** Détecteur de passage de main : reçoit le taux de mouvement (0–1) image après image. */
+/**
+ * Détecteur de signe de la main : un coucou, au moins deux allers-retours (gauche-droite-gauche-droite) près de l'écran.
+ * Reçoit, image après image, la part de l'image qui bouge et la position horizontale (0–1) de ce qui bouge.
+ * Quelqu'un qui passe, se penche ou tend le bras ne fait qu'un mouvement dans un sens, ou un seul aller-retour :
+ * il faut au moins deux changements de sens, assez amples, en moins de 2 secondes.
+ */
 function createWaveDetector() {
-  let burstStart = 0, cooldownUntil = 0, needCalm = false;
+  let track = [], cooldownUntil = 0, busySince = 0;
   return {
-    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; },
-    /** threshold : part de l'image qui doit bouger (main proche = beaucoup ; personne au loin = peu) */
-    feed(motion, now, threshold) {
-      // Après un mouvement trop long (quelqu'un qui s'affaire devant l'écran), on attend le calme
-      if (needCalm) { if (motion < threshold * 0.5) needCalm = false; return false; }
+    reset() { track = []; cooldownUntil = 0; busySince = 0; },
+    feed(motion, cx, now, threshold) {
       if (now < cooldownUntil) return false;
-      if (motion >= threshold) {
-        if (!burstStart) burstStart = now;
-        if (now - burstStart > 1500) { burstStart = 0; needCalm = true; } // mouvement continu : on ignore
-        return false;
+      track = track.filter((p) => now - p.t <= 2000);
+      if (motion >= threshold && cx != null) {
+        // tout l'écran qui bouge longtemps (on s'affaire juste devant) : on repart de zéro
+        if (!busySince) busySince = now;
+        if (now - busySince > 2500) { track = []; busySince = now; return false; }
+        track.push({ t: now, x: cx });
+      } else if (motion < threshold * 0.4) {
+        busySince = 0;
+        if (track.length && now - track[track.length - 1].t > 600) track = []; // un temps calme coupe le geste
       }
-      if (burstStart && motion < threshold * 0.5) {
-        const dur = now - burstStart;
-        burstStart = 0;
-        if (dur >= 50 && dur <= 1300) { cooldownUntil = now + 1400; return true; }
+      if (track.length < 4) return false;
+      // allers-retours : changements de sens de la position, chacun d'au moins 18 % de la largeur
+      let dir = 0, from = track[0].x, extreme = track[0].x, turns = 0;
+      for (const p of track.slice(1)) {
+        const d = p.x - extreme;
+        if (!dir) { if (Math.abs(p.x - from) >= 0.18) { dir = Math.sign(p.x - from); extreme = p.x; } else extreme = from; continue; }
+        if (Math.sign(d) === dir) extreme = p.x;                       // on continue dans le même sens
+        else if (Math.abs(d) >= 0.18) { turns++; dir = -dir; extreme = p.x; } // demi-tour net
       }
+      if (turns >= 2) { track = []; cooldownUntil = now + 1500; return true; }
       return false;
     },
   };
 }
 
-/** Part de l'image qui a changé (luminosité moyenne neutralisée : l'exposition auto ne compte pas). */
-function motionBetween(gray, prev) {
+/** Part de l'image qui a changé (luminosité moyenne neutralisée : l'exposition auto ne compte pas)
+ *  et position horizontale moyenne (0 à 1) de ce qui a changé. */
+function motionBetween(gray, prev, width) {
   let a = 0, b = 0;
   for (let i = 0; i < gray.length; i++) { a += gray[i]; b += prev[i]; }
   a /= gray.length; b /= prev.length;
-  let changed = 0;
-  for (let i = 0; i < gray.length; i++) if (Math.abs((gray[i] - a) - (prev[i] - b)) > 28) changed++;
-  return changed / gray.length;
+  let changed = 0, sx = 0;
+  for (let i = 0; i < gray.length; i++) if (Math.abs((gray[i] - a) - (prev[i] - b)) > 28) { changed++; sx += i % width; }
+  return { share: changed / gray.length, cx: changed ? sx / changed / (width - 1) : null };
 }
 
 const GESTURE_LEVELS = { faible: 0.38, normale: 0.26, forte: 0.16 };
@@ -2298,14 +2311,14 @@ const HandsFree = {
       const gray = new Float32Array(W * H);
       for (let i = 0, j = 0; i < px.length; i += 4, j++) gray[j] = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11;
       if (this.prevGray) {
-        const m = motionBetween(gray, this.prevGray);
+        const m = motionBetween(gray, this.prevGray, W);
         const meter = document.getElementById("motion-meter");
-        if (meter) meter.style.transform = `scaleX(${Math.min(1, m / level())})`;
-        if (this.detector.feed(m, performance.now(), level())) this.run({ type: "next" }, "✋ geste détecté");
+        if (meter) meter.style.transform = `scaleX(${Math.min(1, m.share / level())})`;
+        if (this.detector.feed(m.share, m.cx, performance.now(), level())) this.run({ type: "next" }, "👋 signe de la main détecté");
       }
       this.prevGray = gray;
     }, 70);
-    if (!silent) this.setStatus("Passez la main devant l'écran pour avancer");
+    if (!silent) this.setStatus("Faites coucou devant l'écran (deux allers-retours de la main) pour avancer");
     return true;
   },
   stopGesture(keepFlag = false) {
