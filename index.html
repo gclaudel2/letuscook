@@ -345,7 +345,11 @@
   .card { position: relative; }
   .new-badge { position: absolute; top: 8px; left: 8px; z-index: 1; background: var(--danger, #e5534b); color: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
   .tabbar-count.new { background: var(--danger, #e5534b); color: #fff; }
-  .book-info { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+  .chip-gear { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px -8px -4px 2px; border-radius: 50%; cursor: pointer; }
+  .chip-gear svg { width: 17px; height: 17px; }
+  .chip-gear:active { background: color-mix(in srgb, currentColor 14%, transparent); }
+  .sync-dot { position: absolute; top: 2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--accent); }
+  .sync-dot.ok { background: #3E8E4F; } .sync-dot.wait { background: #e69a28; } .sync-dot.err { background: var(--danger, #e5534b); }
   .members { list-style: none; margin: 6px 0 0; padding: 0; }
   .member { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .share-opt.danger { color: var(--danger, #c0392b); }
@@ -1253,14 +1257,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.77.1"></script>
-<script src="extracteur.js?v=2.77.1"></script>
+<script src="config.js?v=2.78.0"></script>
+<script src="extracteur.js?v=2.78.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.77.1";
+const APP_VERSION = "2.78.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1475,7 +1479,6 @@ const DB = (() => {
 })();
 
 const state = {
-  carnetFilter: "",   // filtre du carnet : rapide, top, jamais, oubli
   recipes: [],        // carnet, du plus récent au plus ancien
   preview: null,      // recette extraite pas encore enregistrée
   previewWarnings: [],
@@ -1992,6 +1995,18 @@ function fmtMo(b) {
   return `${mo < 10 ? mo.toFixed(1).replace(".", ",").replace(/,0$/, "") : Math.round(mo)} Mo`;
 }
 
+/** Roue dentée dans la pastille du carnet ouvert : ouvre « Gérer » ; point vert (à jour), orange (en attente), rouge (erreur). */
+function bookGear(b) {
+  const pending = b.shared && Object.keys(Sync.dirty[b.id] || {}).length > 0;
+  const st = !b.shared ? "" : b.error ? "err" : pending ? "wait" : "ok";
+  const label = !b.shared ? "Options du carnet"
+    : `Gérer le carnet (${st === "err" ? "problème de synchronisation" : st === "wait" ? "recettes en attente d'envoi" : agoText(b.lastSync)})`;
+  const open = (e) => { e.stopPropagation(); e.preventDefault(); openManageBook(Books.get(b.id)); };
+  return h("span", { class: "chip-gear", role: "button", tabindex: "0", "aria-label": label, title: label,
+    onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") open(e); } },
+    icon("gear"), st ? h("span", { class: `sync-dot ${st}`, "aria-hidden": "true" }) : null);
+}
+
 function openManageBook(book) {
   const close = () => dlg.close();
   const call = async (action, extra = {}) => ZBC.callRelay(`/carnet/${action}`, { bookId: book.id, token: book.token, ...extra });
@@ -2005,6 +2020,8 @@ function openManageBook(book) {
     } }, "Retirer")));
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "mb-title" },
     h("h2", { id: "mb-title", tabindex: "-1" }, book.name),
+    book.shared ? h("p", { class: "dlg-note", style: "margin:2px 0 0" }, book.error ? "Synchronisation : problème (voir le message dans le carnet)"
+      : Object.keys(Sync.dirty[book.id] || {}).length ? "Recettes en attente d'envoi" : agoText(book.lastSync).replace(/^./, (c) => c.toUpperCase())) : null,
     book.shared ? h("div", {},
       h("div", { class: "group" }, h("span", { class: "field-label" }, "Membres"), h("ul", { class: "members" }, members)),
       book.quota ? (() => {
@@ -5255,19 +5272,14 @@ function renderCarnet() {
       type: "button", class: "book-chip", role: "tab", "aria-selected": String(b.id === cur),
       onclick: () => { Books.setCurrent(b.id); state.query = ""; renderHome(); if (b.shared) Sync.book(b.id); },
     }, b.shared ? icon("users") : null, h("span", {}, b.name), h("small", {}, String(Books.count(b.id))),
-      state.recipes.some((r) => r.unseen && bookOf(r) === b.id) ? h("span", { class: "new-dot", "aria-label": "nouvelles recettes" }) : null)),
+      state.recipes.some((r) => r.unseen && bookOf(r) === b.id) ? h("span", { class: "new-dot", "aria-label": "nouvelles recettes" }) : null,
+      b.id === cur && (books.length > 1 || b.shared) ? bookGear(b) : null)),
     h("button", { type: "button", class: "book-chip add", "aria-label": "Nouveau carnet ou rejoindre", onclick: openNewBook }, icon("plus"), h("span", {}, "Carnet")));
-  const others = (book.members || []).filter((m) => m.id !== book.me).map((m) => m.name);
-  const info = h("div", { class: "book-info" },
-    h("span", {}, book.shared
-      ? `${others.length ? `Partagé avec ${others.join(", ")}` : "Partagé · invitez quelqu'un"} · ${agoText(book.lastSync)}`
-      : cur === LOCAL_BOOK ? "Privé, sur cet appareil" : "Carnet privé, sur cet appareil"),
-    h("button", { type: "button", class: "btn small", onclick: () => openManageBook(Books.get(cur)) }, book.shared ? "Gérer" : "Options"));
   requestAnimationFrame(() => {
     const on = chips.querySelector('[aria-selected="true"]');
     if (on && chips.scrollWidth > chips.clientWidth) chips.scrollLeft = Math.max(0, on.offsetLeft - chips.offsetLeft - 16);
   });
-  const head = [chips, books.length > 1 || book.shared ? info : null, book.error ? h("div", { class: "notice error" }, book.error) : null];
+  const head = [chips, book.error ? h("div", { class: "notice error" }, book.error) : null];
 
   if (!inBook.length) {
     return h("section", { "aria-label": "Mes recettes" }, ...head, h("div", { class: "empty" },
@@ -5299,24 +5311,12 @@ function renderCarnet() {
     const text = fold(`${r.title} ${r.siteName || ""} ${r.folder || ""} ${r.chef || ""} ${r.ingredients.map((i) => i.name || i.raw || "").join(" ")} ${r.my?.text || ""}`);
     return fold(ql).split(/\s+/).filter(Boolean).every((w) => text.includes(w));
   };
-  const lastCooked = (r) => (Array.isArray(r.my?.cooked) && r.my.cooked.length ? [...r.my.cooked].sort().pop() : "");
-  const ago = (d) => (Date.now() - new Date(d).getTime()) / 86400000;
-  const FILTERS = [
-    ["rapide", "⏱ ≤ 30 min", (r) => { const t = totalMinutes(r); return t != null && t <= 30; }],
-    ["top", "★ Mes mieux notées", (r) => (r.my?.stars || 0) >= 4],
-    ["jamais", "Jamais faites", (r) => !lastCooked(r)],
-    ["oubli", "Pas faites depuis 2 mois", (r) => { const d = lastCooked(r); return d && ago(d) > 60; }],
-  ];
   const apply = () => {
     const ql = state.query.trim();
-    const f = FILTERS.find(([id]) => id === state.carnetFilter);
-    let out = inFolder.filter((r) => (!ql || match(r, ql)) && (!f || f[2](r)));
-    if (state.carnetFilter === "top") out = out.sort((a, b) => (b.my?.stars || 0) - (a.my?.stars || 0));
-    if (state.carnetFilter === "oubli") out = out.sort((a, b) => lastCooked(a).localeCompare(lastCooked(b)));
-    return out;
+    return inFolder.filter((r) => !ql || match(r, ql));
   };
   const list = apply();
-  const emptyMsg = () => h("p", { class: "empty" }, pick && !state.query.trim() && !state.carnetFilter
+  const emptyMsg = () => h("p", { class: "empty" }, pick && !state.query.trim()
     ? `Le dossier « ${pick} » est vide : ouvrez une recette et touchez « Classer ».` : "Aucune recette ne correspond.");
   const selecting = () => state.carnetSel;
   document.body.classList.toggle("selecting", !!selecting());
@@ -5339,7 +5339,7 @@ function renderCarnet() {
     return c;
   };
   const cards = h("div", { class: "cards" }, list.map(card));
-  const canReorder = () => !state.query.trim() && !state.carnetFilter;
+  const canReorder = () => !state.query.trim();
   enableCardDrag(cards, {
     // appui long : mode sélection (sans redessiner la liste, le doigt reste posé), la fiche est cochée
     onLong: (c) => {
@@ -5369,19 +5369,8 @@ function renderCarnet() {
     class: "input search", type: "search", placeholder: "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
     oninput: (e) => { state.query = e.target.value; refresh(); },
   });
-  const filterRow = h("div", { class: "book-chips filter-chips", role: "group", "aria-label": "Filtres" },
-    ...FILTERS.map(([id, label, fn]) => {
-      const n = inFolder.filter(fn).length;
-      return n || state.carnetFilter === id ? h("button", { type: "button", class: "book-chip filter-chip", "aria-pressed": String(state.carnetFilter === id),
-        onclick: (e) => {
-          state.carnetFilter = state.carnetFilter === id ? "" : id;
-          filterRow.querySelectorAll(".filter-chip").forEach((b) => b.setAttribute("aria-pressed", "false"));
-          if (state.carnetFilter) e.currentTarget.setAttribute("aria-pressed", "true");
-          refresh();
-        } }, h("span", {}, label), h("small", {}, String(n))) : null;
-    }));
   if (selecting()) setTimeout(() => renderSelBar(list.map((x) => x.id)), 0); else document.querySelector(".sel-bar")?.remove();
-  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search, filterRow,
+  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search,
     list.length ? cards : h("div", { class: "cards" }, emptyMsg()), (drawOthers(), otherBox));
 }
 
