@@ -392,8 +392,8 @@
   .text-actions .btn.primary { flex: 1; }
   .web-block .or, .text-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
   .web-block .or::before, .web-block .or::after, .text-block .or::before, .text-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-  .share-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-  .share-opt { width: 100%; justify-content: flex-start; gap: 12px; text-decoration: none; color: var(--ink); }
+  .share-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .share-opt { width: 100%; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px; white-space: nowrap; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
   .progress-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .po-box { width: min(100%, 380px); padding: 26px 22px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 20px 50px -20px rgb(0 0 0 / .6); }
@@ -1074,14 +1074,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.60.0"></script>
-<script src="extracteur.js?v=2.60.0"></script>
+<script src="config.js?v=2.60.1"></script>
+<script src="extracteur.js?v=2.60.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.60.0";
+const APP_VERSION = "2.60.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1745,14 +1745,13 @@ async function openInvite(book) {
     : h("button", { type: "button", class: "btn share-opt", onclick }, icon(iconName), label);
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "inv-title" },
     h("h2", { id: "inv-title", tabindex: "-1" }, "Inviter dans le carnet"),
-    h("p", { class: "site-help" }, `Envoyez ce lien aux personnes de votre choix : elles pourront voir et modifier « ${book.name} ». Gardez-le pour vous seuls.`),
+    h("p", { class: "site-help" }, `Les personnes qui reçoivent ce lien pourront voir et modifier « ${book.name} ».`),
     h("div", { class: "share-opts" },
-      navigator.share && opt("share", "Partager… (Messages, WhatsApp, Mail…)", async () => { try { await navigator.share({ title: `Carnet « ${book.name} »`, text }); close(); } catch { /* annulé */ } }),
-      opt("image", "En image (photo + ingrédients)", () => { close(); shareAsImage(recipe); }),
+      navigator.share && opt("share", "Partager…", async () => { try { await navigator.share({ title: `Carnet « ${book.name} »`, text }); close(); } catch { /* annulé */ } }),
       opt("chat", "WhatsApp", null, `https://wa.me/?text=${enc(text)}`),
-      opt("message", "SMS / iMessage", null, `sms:&body=${enc(text)}`),
+      opt("message", "SMS", null, `sms:&body=${enc(text)}`),
       opt("mail", "E-mail", null, `mailto:?subject=${enc(`Carnet de recettes « ${book.name} »`)}&body=${enc(text)}`),
-      opt("copy", "Copier le lien", async () => { try { await navigator.clipboard.writeText(link); toast("Lien copié"); close(); } catch { toast("Copie impossible"); } })),
+      opt("copy", "Copier", async () => { try { await navigator.clipboard.writeText(link); toast("Lien copié"); close(); } catch { toast("Copie impossible"); } })),
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Fermer"));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
@@ -3500,15 +3499,15 @@ async function openShare(recipe) {
   const enc = encodeURIComponent;
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "share-title" },
     h("h2", { id: "share-title", tabindex: "-1" }, "Partager la recette"),
-    h("p", { class: "site-help" }, `« ${recipe.title} » : la personne l'ouvre directement dans Let Us Cook (et peut l'enregistrer), ou la lit en texte si elle n'a pas l'appli.`),
     h("div", { class: "share-opts" },
-      navigator.share && opt("share", "Partager… (Messages, WhatsApp, Mail…)", async () => {
+      navigator.share && opt("share", "Partager…", async () => {
         try { await navigator.share({ title: subject, text }); close(); } catch { /* annulé */ }
       }),
+      opt("image", "En image", () => { close(); shareAsImage(recipe); }),
       opt("chat", "WhatsApp", null, `https://wa.me/?text=${enc(text)}`),
-      opt("message", "SMS / iMessage", null, `sms:&body=${enc(text)}`),
+      opt("message", "SMS", null, `sms:&body=${enc(text)}`),
       opt("mail", "E-mail", null, `mailto:?subject=${enc(subject)}&body=${enc(text)}`),
-      opt("copy", "Copier le lien", async () => {
+      opt("copy", "Copier", async () => {
         try { await navigator.clipboard.writeText(link); toast("Lien copié"); close(); } catch { toast("Copie impossible"); }
       })),
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Fermer"));
