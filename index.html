@@ -301,8 +301,8 @@
     border: 2px solid #fff; background: rgba(0,0,0,.25); display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
   body.selecting .card .sel-mark svg, .card.selectable .sel-mark svg { width: 16px; height: 16px; opacity: 0; color: var(--bg); }
   .card.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
-  .card.selected .sel-mark { background: var(--accent); border-color: var(--accent); }
-  .card.selected .sel-mark svg { opacity: 1; }
+  body.selecting .card.selected .sel-mark, .card.selected .sel-mark { background: var(--accent); border-color: var(--accent); }
+  body.selecting .card.selected .sel-mark svg, .card.selected .sel-mark svg { opacity: 1; }
   .sel-bar { position: fixed; left: 0; right: 0; bottom: calc(62px + var(--safe-bottom)); z-index: 40; padding: 10px 14px 12px;
     background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
   .sel-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
@@ -1124,14 +1124,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.68.0"></script>
-<script src="extracteur.js?v=2.68.0"></script>
+<script src="config.js?v=2.68.1"></script>
+<script src="extracteur.js?v=2.68.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.68.0";
+const APP_VERSION = "2.68.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3368,7 +3368,8 @@ async function importNoteRecipes(jobs, bookId) {
   ov.remove(); ScrollLock.unlock();
   if (Books.get(bookId)) Books.setCurrent(bookId);
   go("#/carnet");
-  toast(ok ? `${ok} fiche${ok > 1 ? "s" : ""} créée${ok > 1 ? "s" : ""}${rough ? ` · ${rough} à compléter (texte ou photo gardés tels quels)` : ""}` : "Aucune fiche n'a pu être créée.");
+  if (!ok) toast("Aucune fiche n'a pu être créée.");
+  else if (ok < jobs.length) toast(`${jobs.length - ok} fiche${jobs.length - ok > 1 ? "s" : ""} n'${jobs.length - ok > 1 ? "ont" : "a"} pas pu être créée${jobs.length - ok > 1 ? "s" : ""}.`);
 }
 
 /** Image collée dans le bloc texte : jointe à la fiche (gardée avec la recette). */
@@ -4554,8 +4555,8 @@ function renderSelBar(visibleIds) {
         const t = await chooseMoveTarget(pick.size);
         if (!t) return;
         const list = chosen();
-        if (t.book) { for (const r of list) { delete r.order; await moveRecipe(r, t.book); } toast(`${list.length} recette${list.length > 1 ? "s" : ""} déplacée${list.length > 1 ? "s" : ""} dans « ${Books.get(t.book)?.name} »`); }
-        else { for (const r of list) { if (t.folder) r.folder = t.folder; else delete r.folder; await touchRecipe(r); } toast(t.folder ? `Classée${list.length > 1 ? "s" : ""} dans « ${t.folder} »` : "Retirée(s) de leur dossier"); }
+        if (t.book) { for (const r of list) { delete r.order; await moveRecipe(r, t.book); } }
+        else { for (const r of list) { if (t.folder) r.folder = t.folder; else delete r.folder; await touchRecipe(r); } }
         exitSelection();
       }) }, icon("move"), "Déplacer"),
       h("button", { type: "button", class: "btn", disabled: !n, onclick: need(async () => {
@@ -4566,14 +4567,13 @@ function renderSelBar(visibleIds) {
         let k = 0;
         for (const r of chosen()) { const c = await copyRecipe({ ...r, order: undefined }, to, { ask: false }); if (c) k++; }
         const skipped = pick.size - k;
-        toast(`${k} copiée${k > 1 ? "s" : ""} dans « ${Books.get(to)?.name} »${skipped ? ` · ${skipped} déjà présente${skipped > 1 ? "s" : ""}` : ""}`);
+        if (skipped) toast(`${skipped} recette${skipped > 1 ? "s" : ""} déjà dans « ${Books.get(to)?.name} » : pas copiée${skipped > 1 ? "s" : ""} une 2e fois.`);
         exitSelection();
       }) }, icon("copy"), "Copier"),
       h("button", { type: "button", class: "btn danger", disabled: !n, onclick: need(async () => {
         const list = chosen();
         if (!confirm(list.length === 1 ? `Supprimer « ${list[0].title} » du carnet ?` : `Supprimer ces ${list.length} recettes du carnet ?`)) return;
         for (const r of list) await deleteRecipe(r.id);
-        toast(`${list.length} recette${list.length > 1 ? "s" : ""} supprimée${list.length > 1 ? "s" : ""}`);
         exitSelection();
       }) }, icon("trash"), "Supprimer")));
   document.body.append(bar);
@@ -4682,7 +4682,7 @@ function renderCarnet() {
       renderSelBar(apply().map((x) => x.id));
     },
     canDrag: canReorder,
-    onDrop: async (ids) => { await saveBookOrder(cur, ids); toast("Ordre enregistré"); },
+    onDrop: async (ids) => { try { await saveBookOrder(cur, ids); } catch { toast("L'ordre n'a pas pu être enregistré."); } },
   });
   const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); if (selecting()) renderSelBar(l.map((x) => x.id)); };
   const search = h("input", {
