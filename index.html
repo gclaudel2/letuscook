@@ -1250,14 +1250,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.76.0"></script>
-<script src="extracteur.js?v=2.76.0"></script>
+<script src="config.js?v=2.77.0"></script>
+<script src="extracteur.js?v=2.77.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.76.0";
+const APP_VERSION = "2.77.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1581,12 +1581,15 @@ const Sync = {
       const pending = this.dirty[id] || {};
       const sent = Object.entries(pending).slice(0, 25);
       const changes = [];
+      const held = new Set(); // place sur le serveur épuisée (limite de l'appli, tous carnets partagés) : la recette attend
+      let room = SHARED_LIMIT - sharedUsed();
       let photoPending = false;
       for (const [rid, d] of [...sent]) {
         if (d.op === "del") { changes.push({ id: rid, deleted: true, updatedAt: d.at }); continue; }
         const r = state.recipes.find((x) => x.id === rid && bookOf(x) === id);
         if (!r) { changes.push({ id: rid, deleted: true, updatedAt: d.at }); continue; }
-        try { changes.push({ id: rid, updatedAt: recipeTime(r), data: await serializeForBook(r) }); }
+        if (room <= 0) { held.add(rid); continue; } // ni envoi de la recette, ni de ses photos
+        try { const data = await serializeForBook(r); room -= data.length; changes.push({ id: rid, updatedAt: recipeTime(r), data }); }
         catch { sent.splice(sent.findIndex(([x]) => x === rid), 1); photoPending = true; } // photo pas encore envoyée : la recette attend
       }
       let res;
@@ -1600,7 +1603,7 @@ const Sync = {
       }
       // ce qui est parti n'est plus en attente (sauf si la recette a encore changé entre-temps) ;
       // carnet plein : les recettes refusées restent en attente et repartiront quand il y aura de la place
-      const refused = new Set(res.refused || []);
+      const refused = new Set([...(res.refused || []), ...held]);
       for (const [rid, d] of sent) if (!refused.has(rid) && this.dirty[id]?.[rid]?.at === d.at) delete this.dirty[id][rid];
       this.saveDirty();
       for (const c of res.changes || []) {
@@ -1627,8 +1630,12 @@ const Sync = {
         if (i >= 0) state.recipes[i] = r; else state.recipes.unshift(r);
         changed = true;
       }
-      const full = refused.size ? `Carnet plein (${fmtMo(res.quota?.used)} sur ${fmtMo(res.quota?.max)}) : ${refused.size === 1 ? "1 recette n'est pas encore partagée" : `${refused.size} recettes ne sont pas encore partagées`}. Supprimez des recettes ou des photos de ce carnet pour faire de la place.` : "";
-      Books.update(id, { rev: res.rev, name: res.name || book.name, members: res.members || [], owner: !!res.owner, me: res.me, lastSync: Date.now(), error: full, aiShared: res.aiShared || null, quota: res.quota || null });
+      Books.update(id, { quota: res.quota || null });
+      const waiting = refused.size === 1 ? "1 recette n'est pas encore partagée" : `${refused.size} recettes ne sont pas encore partagées`;
+      const full = !refused.size ? ""
+        : held.size ? `Vos carnets partagés utilisent ${fmtMo(sharedUsed())} sur ${fmtMo(SHARED_LIMIT)} : ${waiting}. Supprimez des recettes ou des photos d'un carnet partagé pour faire de la place.`
+        : `Carnet plein (${fmtMo(res.quota?.used)} sur ${fmtMo(res.quota?.max)}) : ${waiting}. Supprimez des recettes ou des photos de ce carnet pour faire de la place.`;
+      Books.update(id, { rev: res.rev, name: res.name || book.name, members: res.members || [], owner: !!res.owner, me: res.me, lastSync: Date.now(), error: full, aiShared: res.aiShared || null });
       refreshSharedAi();
       if (refused.size && !res.more) break; // pas de nouvel essai en boucle : la place ne se libère pas toute seule
       if (!res.more && (photoPending || !Object.keys(this.dirty[id] || {}).length)) break;
@@ -1860,13 +1867,15 @@ function inviteLink(book, invite) {
 
 function openNewBook() {
   const nameInput = h("input", { class: "input", type: "text", placeholder: "Ex. Famille, Desserts, Recettes de Mamie", maxlength: "40" });
-  const shared = h("input", { type: "checkbox", checked: true });
+  const shared = h("input", { type: "checkbox", checked: EMBEDDED, disabled: !EMBEDDED });
   const joinInput = h("input", { class: "input", type: "url", placeholder: "Collez le lien d'invitation reçu", autocapitalize: "off", spellcheck: "false" });
   const close = () => dlg.close();
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "nb-title" },
     h("h2", { id: "nb-title", tabindex: "-1" }, "Nouveau carnet"),
     h("div", { class: "group" }, h("label", { class: "field-label" }, "Nom du carnet"), nameInput),
-    h("label", { class: "ai-consent" }, shared, h("span", {}, h("strong", {}, "Partagé"), " : les personnes que vous invitez le voient et le modifient, synchronisé sur leurs téléphones. Décochez pour un carnet privé, sur cet appareil.")),
+    EMBEDDED
+      ? h("label", { class: "ai-consent" }, shared, h("span", {}, h("strong", {}, "Partagé"), " : les personnes que vous invitez le voient et le modifient, synchronisé sur leurs téléphones. Décochez pour un carnet privé, sur cet appareil."))
+      : h("p", { class: "dlg-note" }, "Carnet privé, sur cet appareil. ", SHARED_IN_APP_ONLY),
     h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: async (e) => {
       const name = nameInput.value.trim();
       if (!name) { nameInput.focus(); return; }
@@ -1884,7 +1893,7 @@ function openNewBook() {
         openInvite(Books.get(res.book.id));
       } catch (err) { e.currentTarget.disabled = false; toast(err.message || "Création impossible."); }
     } }, "Créer le carnet"),
-    h("div", { class: "group" }, h("label", { class: "field-label" }, "Ou rejoindre un carnet partagé"), joinInput,
+    !EMBEDDED ? null : h("div", { class: "group" }, h("label", { class: "field-label" }, "Ou rejoindre un carnet partagé"), joinInput,
       h("button", { type: "button", class: "btn", style: "width:100%;margin-top:8px", onclick: () => {
         const m = /\/rejoindre\/([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/.exec(joinInput.value);
         if (!m) { toast("Lien d'invitation non reconnu."); return; }
@@ -1900,6 +1909,7 @@ function openNewBook() {
 async function joinBook(bookId, invite) {
   if (bookId.startsWith("ia--")) { go("#/carnet", true); toast("Ce lien « IA offerte » n'est plus utilisé : ajoutez votre propre clé Gemini dans les Réglages."); return; }
   if (Books.get(bookId)) { Books.setCurrent(bookId); toast("Vous êtes déjà dans ce carnet."); return go("#/carnet", true); }
+  if (!EMBEDDED) { go("#/carnet", true); toast(SHARED_IN_APP_ONLY); return; }
   const me = askMyName();
   if (!me) return go("#/carnet", true);
   try {
@@ -1951,6 +1961,15 @@ function refreshSharedAi() {
   } catch { /* */ }
 }
 
+/** Place maximum sur le serveur pour l'ensemble des carnets partagés de cet appareil (recettes + photos). */
+const SHARED_LIMIT = 100 * 1048576;
+/** Place utilisée sur le serveur par tous les carnets partagés (dernière synchro de chacun). */
+function sharedUsed() {
+  return Books.list().filter((b) => b.shared && b.token).reduce((n, b) => n + (Number(b.quota?.used) || 0), 0);
+}
+/** Carnets partagés : seulement dans les apps iPhone et Android (pas dans la version web). */
+const SHARED_IN_APP_ONLY = "Les carnets partagés se créent et se rejoignent dans l'app Let Us Cook pour iPhone ou Android.";
+
 /** Octets → « 12 Mo » (une décimale sous 10 Mo). */
 function fmtMo(b) {
   const mo = (Number(b) || 0) / 1048576;
@@ -1972,10 +1991,14 @@ function openManageBook(book) {
     h("h2", { id: "mb-title", tabindex: "-1" }, book.name),
     book.shared ? h("div", {},
       h("div", { class: "group" }, h("span", { class: "field-label" }, "Membres"), h("ul", { class: "members" }, members)),
-      book.quota?.max ? h("div", { class: "group book-space" }, h("span", { class: "field-label" }, "Place utilisée"),
-        h("div", { class: "space-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(100 * book.quota.used / book.quota.max)) },
-          h("span", { class: book.quota.used > 0.9 * book.quota.max ? "full" : "", style: `width:${Math.min(100, 100 * book.quota.used / book.quota.max).toFixed(1)}%` })),
-        h("small", { class: "dlg-note" }, `${fmtMo(book.quota.used)} sur ${fmtMo(book.quota.max)}`)) : null,
+      book.quota ? (() => {
+        const used = sharedUsed(), p = Math.min(100, 100 * used / SHARED_LIMIT);
+        const many = Books.list().filter((b) => b.shared && b.token).length > 1;
+        return h("div", { class: "group book-space" }, h("span", { class: "field-label" }, many ? "Place utilisée (tous vos carnets partagés)" : "Place utilisée"),
+          h("div", { class: "space-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(p)) },
+            h("span", { class: p > 90 ? "full" : "", style: `width:${p.toFixed(1)}%` })),
+          h("small", { class: "dlg-note" }, `${fmtMo(used)} sur ${fmtMo(SHARED_LIMIT)}${many ? ` · dont ce carnet : ${fmtMo(book.quota.used)}` : ""}`));
+      })() : null,
       h("div", { class: "share-opts", style: "margin-top:14px" },
         h("button", { type: "button", class: "btn share-opt", onclick: () => { close(); openInvite(book); } }, icon("users"), "Inviter quelqu'un"),
         h("button", { type: "button", class: "btn share-opt", onclick: async () => { close(); await Sync.book(book.id); if (Books.get(book.id)?.error) toast(Books.get(book.id).error); } }, icon("refresh"), "Synchroniser maintenant"),
