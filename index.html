@@ -1219,14 +1219,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.73.0"></script>
-<script src="extracteur.js?v=2.73.0"></script>
+<script src="config.js?v=2.73.1"></script>
+<script src="extracteur.js?v=2.73.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.73.0";
+const APP_VERSION = "2.73.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4536,6 +4536,27 @@ function rememberSearch(q) {
 // Vignette pour l'historique : adresse web, ou petite photo intégrée (recette prise en photo) si elle est légère
 const smallImage = (u) => safeHttpUrl(u) || (typeof u === "string" && u.length <= 80000 ? safeImageUrl(u) : null) || "";
 
+/** Photos des « dernières recettes vues » (recettes lues en photo) : base IndexedDB à part, clé = celle de la vue. */
+const RecentPhotos = {
+  _db: null,
+  open() {
+    if (this._db) return this._db;
+    return (this._db = new Promise((res, rej) => {
+      const rq = indexedDB.open("luc-recent-photos", 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("p");
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    }));
+  },
+  async run(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const tx = db.transaction("p", mode); const r = fn(tx.objectStore("p")); tx.oncomplete = () => res(r?.result); tx.onerror = () => rej(tx.error); }); },
+  put(key, photos) { return this.run("readwrite", (st) => st.put(photos, key)).catch(() => {}); },
+  get(key) { return this.run("readonly", (st) => st.get(key)).catch(() => null); },
+  /** Garde seulement les photos des vues encore dans la liste. */
+  async prune(keys) {
+    try { await this.run("readwrite", (st) => { const rq = st.getAllKeys(); rq.onsuccess = () => rq.result.forEach((k) => { if (!keys.includes(k)) st.delete(k); }); return rq; }); } catch { /* */ }
+  },
+};
+
 function rememberView(recipe, saved) {
   const key = recipe.sourceUrl || recipe.id || recipe.title;
   if (!key) return;
@@ -4549,11 +4570,14 @@ function rememberView(recipe, saved) {
     key, title: recipe.title, site: recipe.siteName || "", image: smallImage(recipe.image),
     savedId: saved ? recipe.id : undefined, at: Date.now(), recipe: copy,
   };
+  if (Array.isArray(recipe.photos) && recipe.photos.length) { entry.photos = recipe.photos.length; RecentPhotos.put(key, recipe.photos); }
   const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key);
-  store.set(RECENT_VIEWS, [entry, ...list].slice(0, 5));
+  const next = [entry, ...list].slice(0, 5);
+  store.set(RECENT_VIEWS, next);
+  RecentPhotos.prune(next.map((x) => x.key));
 }
 
-function openRecentView(v) {
+async function openRecentView(v) {
   try {
     state.search.scrollY = window.scrollY;
     state.returnTo = "";
@@ -4563,6 +4587,7 @@ function openRecentView(v) {
     if (v.recipe && Array.isArray(v.recipe.steps)) {
       const copy = { ...v.recipe };
       if (v.savedId && copy.id === v.savedId) delete copy.id; // supprimée du carnet : on la rouvre en aperçu
+      if (v.photos) { const ph = await RecentPhotos.get(v.key); if (Array.isArray(ph) && ph.length) copy.photos = ph; } // relire, ajouter une page
       state.preview = copy;
       state.previewWarnings = [];
       store.del("zbc.progress.apercu");
@@ -6256,6 +6281,10 @@ function suggestPhotoDialog(title) {
 const editFields = (r) => ({ title: r.title, servings: r.servings ?? null, prepTimeMin: r.prepTimeMin ?? null, cookTimeMin: r.cookTimeMin ?? null,
   totalTimeMin: r.totalTimeMin ?? null, ingredients: r.ingredients, steps: r.steps });
 function openRecipeEditor(recipe) {
+  // fiche du carnet, ou aperçu (fiche récente pas enregistrée) : modifiée sur place, sans synchro
+  const inBook = state.recipes.includes(recipe);
+  const persist = async () => { if (inBook) await touchRecipe(recipe); else { rememberView(recipe, false); } };
+  const progKey = inBook ? `zbc.progress.${recipe.id}` : "zbc.progress.apercu";
   const ingText = (recipe.ingredients || []).map((i) => (typeof i === "string" ? i : i.raw || i.name || "")).join("\n");
   const stepText = (recipe.steps || []).map((s) => String(s.text || s).replace(/\s*\n\s*/g, " ")).join("\n");
   const num = (v) => h("input", { class: "input", type: "number", inputmode: "numeric", min: "0", step: "1", value: v ?? "" });
@@ -6311,15 +6340,15 @@ function openRecipeEditor(recipe) {
       recipe.imageCustom = true;
     }
     recipe.editedAt = Date.now();
-    store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
-    await touchRecipe(recipe);
+    store.del(progKey); // cases cochées et étape en cours ne correspondent plus
+    await persist();
     close(); route();
   };
   const restore = recipe.original && h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: async () => {
     if (!confirm("Revenir à la recette d'origine ? Vos modifications de la recette seront perdues (vos notes restent).")) return;
     Object.assign(recipe, recipe.original); delete recipe.original; delete recipe.editedAt;
-    store.del(`zbc.progress.${recipe.id}`);
-    await touchRecipe(recipe);
+    store.del(progKey);
+    await persist();
     close(); route();
   } }, icon("refresh"), "Revenir à la recette d'origine");
   const dlg = h("dialog", { class: "share-dlg edit-dlg", "aria-labelledby": "ed-title" },
@@ -6824,7 +6853,7 @@ function renderRecipe(recipe, { saved }) {
     ...header,
     notesCard(recipe, saved),
     h("div", { class: "edit-links" },
-      saved && h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
+      h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
       Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => addPhotoPages(recipe, saved) }, icon("plus"), "Ajouter une page") : null,
       Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => reanalyzePhotos(recipe, saved) }, icon("refresh"), recipe.photos.length > 1 ? "Relire les pages" : "Relire la photo") : null),
     h("div", { class: `recipe-cols${ingCol && stepsCol ? " two" : ""}` }, ingCol, stepsCol),
