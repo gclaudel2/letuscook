@@ -478,6 +478,11 @@
   .book-of { display: flex; align-items: center; gap: 4px; }
   .book-of svg { width: 13px; height: 13px; }
   .other-books { margin-top: 18px; }
+  .pg-strip { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .pg-thumb { position: relative; width: 74px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .pg-thumb img { width: 74px; height: 98px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .pg-thumb small { color: var(--muted); font-size: 12px; }
+  .pg-del { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 15px/1 var(--sans); display: grid; place-items: center; padding: 0; }
   .share-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .share-opts.two .share-opt { gap: 8px; padding: 8px 10px; font-size: 16px; }
   .share-opts.two .share-opt svg { width: 22px; height: 22px; }
@@ -1219,14 +1224,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.73.1"></script>
-<script src="extracteur.js?v=2.73.1"></script>
+<script src="config.js?v=2.74.0"></script>
+<script src="extracteur.js?v=2.74.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.73.1";
+const APP_VERSION = "2.74.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2853,7 +2858,7 @@ function renderExtractPanel() {
 
   const photoInput = h("input", {
     type: "file", accept: "image/*", multiple: true, hidden: true,
-    onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) runPhotoExtraction(files); },
+    onchange: (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) collectPages(files); },
   });
   const modes = ZBC.analysisModes();
   const mode = ZBC.analysisMode();
@@ -2874,7 +2879,7 @@ function renderExtractPanel() {
     ZBC.APP?.docScan && Native && h("button", { class: "btn scan-btn", type: "button", disabled: state.loading, onclick: () => Native.post({ type: "scan" }) },
       icon("zoom"), "Scanner une page"),
     photoInput,
-    h("p", { class: "hint" }, "Plusieurs pages ? Choisissez-les ensemble, ou ajoutez la suivante avec « Ajouter une page » une fois la recette lue."));
+    h("p", { class: "hint" }, "Recette sur plusieurs pages ? Après chaque photo, prenez la page suivante avant de lancer la lecture."));
   // Choix de la lecture : vaut pour la photo, le texte et le lien, donc en bas, après les trois
   const modeBox = h("div", { class: "mode-box" + busy(false) },
     h("div", { class: "mode-line" },
@@ -3066,6 +3071,43 @@ function openWriteWizard() {
   };
   draw();
   dlg.addEventListener("close", () => { dlg.remove(); if (location.hash === "#/lien") renderHome(); }); // « Commencer » devient « Reprendre ma recette »
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Photo(s) prise(s) : « Encore une page ? » — on ajoute la page suivante ou on lance la lecture (6 pages au plus). */
+function collectPages(first) {
+  const pages = first.slice(0, MAX_PAGES);
+  const urls = new Map();
+  const url = (f) => { if (!urls.has(f)) urls.set(f, URL.createObjectURL(f)); return urls.get(f); };
+  const next = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  const dlg = h("dialog", { class: "share-dlg pages-dlg", "aria-labelledby": "pg-title" });
+  let launch = false;
+  const draw = () => {
+    const n = pages.length;
+    dlg.replaceChildren(
+      h("h2", { id: "pg-title", tabindex: "-1" }, n === 1 ? "Page 1 prise" : `${n} pages prises`),
+      h("div", { class: "pg-strip" }, ...pages.map((f, i) => h("span", { class: "pg-thumb" },
+        h("img", { src: url(f), alt: `Page ${i + 1}` }), h("small", {}, `p. ${i + 1}`),
+        n > 1 && h("button", { type: "button", class: "pg-del", "aria-label": `Retirer la page ${i + 1}`, onclick: () => { pages.splice(i, 1); draw(); } }, "×")))),
+      n < MAX_PAGES
+        ? h("button", { type: "button", class: "btn", style: "width:100%;margin-top:14px", onclick: () => next.click() }, icon("camera"), "Photo de la page suivante")
+        : h("p", { class: "dlg-note" }, `${MAX_PAGES} pages au plus par recette.`),
+      h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => { launch = true; dlg.close(); } }, n > 1 ? `Lire la recette (${n} pages)` : "Lire la recette"),
+      h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => dlg.close() }, "Annuler"),
+      next);
+  };
+  next.addEventListener("change", () => {
+    const more = [...next.files]; next.value = "";
+    pages.push(...more.slice(0, MAX_PAGES - pages.length));
+    draw();
+  });
+  dlg.addEventListener("close", () => {
+    dlg.remove();
+    setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 3000);
+    if (launch && pages.length) runPhotoExtraction(pages);
+  });
+  draw();
   document.body.append(dlg);
   dlg.showModal();
 }
