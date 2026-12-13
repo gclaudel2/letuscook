@@ -289,16 +289,17 @@
   .folder-chip svg { width: 15px; height: 15px; }
   .folder-chip[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); border-color: var(--accent); color: var(--ink); }
   .folder-tools { display: flex; gap: 14px; margin: -4px 2px 8px; }
-  .carnet-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: -2px 2px 10px; }
-  .carnet-tools .tools-hint { margin: 0; color: var(--muted); font-size: 13px; }
   #app .cards > .card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .card.drag-src { opacity: 0.25; }
-  .drag-ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; transform: scale(1.04) rotate(-1.5deg);
+  .card.drag-ghost, .drag-ghost { position: fixed; z-index: 60; pointer-events: none; margin: 0; transform: scale(1.04) rotate(-1.5deg);
     box-shadow: 0 14px 34px rgba(0,0,0,.35); opacity: .95; border-radius: 14px; }
   body.dragging { -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
-  .card.selectable .sel-mark { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%;
+  .card .sel-mark { display: none; }
+  body.selecting #app .card .sel-mark { display: grid; }
+  #app .cards > .card, #app .cards > .card img { -webkit-user-drag: none; }
+  .card.selectable .sel-mark, body.selecting .card .sel-mark { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%;
     border: 2px solid #fff; background: rgba(0,0,0,.25); display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
-  .card.selectable .sel-mark svg { width: 16px; height: 16px; opacity: 0; color: var(--bg); }
+  body.selecting .card .sel-mark svg, .card.selectable .sel-mark svg { width: 16px; height: 16px; opacity: 0; color: var(--bg); }
   .card.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
   .card.selected .sel-mark { background: var(--accent); border-color: var(--accent); }
   .card.selected .sel-mark svg { opacity: 1; }
@@ -312,7 +313,8 @@
   .sel-actions .btn { flex-direction: column; justify-content: center; gap: 3px; padding: 8px 4px; font-size: 13px; min-width: 0; }
   .sel-actions .btn svg { width: 20px; height: 20px; }
   .sel-actions .btn.danger { color: #c0392b; }
-  body.selecting { padding-bottom: calc(62px + 110px + var(--safe-bottom)); }
+  body.selecting .toast { bottom: calc(62px + var(--selbar-h, 130px) + 12px + var(--safe-bottom)) !important; }
+  body.has-tabbar.selecting, body.selecting { padding-bottom: calc(62px + var(--selbar-h, 130px) + 16px + var(--safe-bottom)); }
   .folder-tools .link-btn { font-size: 13.5px; }
   .r-folder { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 14px; }
   .r-folder svg { width: 15px; height: 15px; }
@@ -1122,14 +1124,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.67.0"></script>
-<script src="extracteur.js?v=2.67.0"></script>
+<script src="config.js?v=2.68.0"></script>
+<script src="extracteur.js?v=2.68.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.67.0";
+const APP_VERSION = "2.68.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4412,11 +4414,12 @@ async function saveBookOrder(bookId, visibleIds) {
 }
 
 /**
- * Appui long sur une fiche, puis on la fait glisser : les autres fiches se décalent, l'ordre est enregistré au lâcher.
- * Un appui court ouvre la fiche ; un glissement rapide fait défiler la page comme d'habitude.
+ * Appui long sur une fiche : `onLong(carte)` (passage en mode sélection). Si le doigt reste posé et bouge ensuite,
+ * la fiche suit le doigt et les autres se décalent ; l'ordre est enregistré au lâcher (`onDrop`).
+ * Un appui court garde son rôle (ouvrir la fiche, ou la cocher en mode sélection) ; un glissement rapide fait défiler.
  */
-function enableCardDrag(container, onDrop) {
-  let timer = null, drag = null, sx = 0, sy = 0, lx = 0, ly = 0, blockClick = false, raf = 0;
+function enableCardDrag(container, { onLong, canDrag, onDrop }) {
+  let timer = null, armed = null, drag = null, sx = 0, sy = 0, lx = 0, ly = 0, blockClick = false, raf = 0;
   const cardOf = (t) => t && t.closest && t.closest(".card");
   const begin = (card) => {
     const r = card.getBoundingClientRect();
@@ -4427,12 +4430,12 @@ function enableCardDrag(container, onDrop) {
     document.body.append(ghost);
     card.classList.add("drag-src");
     document.body.classList.add("dragging");
-    drag = { card, ghost, dx: lx - r.left, dy: ly - r.top, before: [...container.children].map((c) => c.dataset.id).join() };
-    blockClick = true;
-    try { navigator.vibrate?.(12); } catch { /* */ }
+    drag = { card, ghost, dx: sx - r.left, dy: sy - r.top, before: [...container.children].map((c) => c.dataset.id).join() };
+    over();
     const loop = () => { // défilement automatique près des bords
       if (!drag) return;
-      const top = 90, bottom = window.innerHeight - 140;
+      const barTop = document.querySelector(".sel-bar")?.getBoundingClientRect().top ?? document.getElementById("tabbar")?.getBoundingClientRect().top ?? window.innerHeight;
+      const top = 80, bottom = barTop - 45; // le défilement démarre juste au-dessus des barres du bas
       const v = ly < top ? -Math.min(18, (top - ly) / 3 + 4) : ly > bottom ? Math.min(18, (ly - bottom) / 3 + 4) : 0;
       if (v) { window.scrollBy(0, v); over(); }
       raf = requestAnimationFrame(loop);
@@ -4450,7 +4453,8 @@ function enableCardDrag(container, onDrop) {
     container.insertBefore(drag.card, i > j ? el.nextSibling : el);
   };
   const end = () => {
-    clearTimeout(timer); timer = null;
+    clearTimeout(timer); timer = null; armed = null;
+    if (blockClick) setTimeout(() => { blockClick = false; }, 60);
     if (!drag) return;
     cancelAnimationFrame(raf);
     const { card, ghost, before } = drag;
@@ -4458,44 +4462,56 @@ function enableCardDrag(container, onDrop) {
     ghost.remove(); card.classList.remove("drag-src"); document.body.classList.remove("dragging");
     const ids = [...container.children].map((c) => c.dataset.id).filter(Boolean);
     if (ids.join() !== before) onDrop(ids);
-    setTimeout(() => { blockClick = false; }, 50);
   };
   const press = (t, x, y) => {
     const card = cardOf(t);
-    if (!card || card.parentNode !== container || document.body.classList.contains("selecting")) return;
+    if (!card || card.parentNode !== container) return;
     sx = lx = x; sy = ly = y;
     clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; begin(card); }, 450);
+    timer = setTimeout(() => {
+      timer = null;
+      blockClick = true;            // le doigt levé ensuite n'ouvre pas / ne décoche pas la fiche
+      try { navigator.vibrate?.(12); } catch { /* */ }
+      onLong(card);
+      if (canDrag()) { armed = card; sx = lx; sy = ly; }
+    }, 450);
   };
   const moveTo = (x, y, e) => {
     lx = x; ly = y;
     if (drag) { if (e.cancelable) e.preventDefault(); over(); return; }
-    if (timer && Math.hypot(x - sx, y - sy) > 10) { clearTimeout(timer); timer = null; } // on fait défiler : pas de glisser
+    if (armed) {
+      if (e.cancelable) e.preventDefault(); // pas de défilement : la fiche va suivre le doigt
+      if (Math.hypot(x - sx, y - sy) > 8) { const c = armed; armed = null; begin(c); }
+      return;
+    }
+    if (timer && Math.hypot(x - sx, y - sy) > 10) { clearTimeout(timer); timer = null; } // on fait défiler
   };
   // Doigt
   container.addEventListener("touchstart", (e) => { if (e.touches.length === 1) press(e.target, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
-  const tm = (e) => { if (timer || drag) moveTo(e.touches[0].clientX, e.touches[0].clientY, e); };
+  const tm = (e) => { if (timer || armed || drag) moveTo(e.touches[0].clientX, e.touches[0].clientY, e); };
   document.addEventListener("touchmove", tm, { passive: false });
-  container.addEventListener("touchend", end);
-  container.addEventListener("touchcancel", end);
+  document.addEventListener("touchend", end);
+  document.addEventListener("touchcancel", end);
   // Souris (ordinateur)
   container.addEventListener("mousedown", (e) => { if (e.button === 0) press(e.target, e.clientX, e.clientY); });
-  const mm = (e) => { if (timer || drag) moveTo(e.clientX, e.clientY, e); };
-  const mu = () => end();
+  const mm = (e) => { if (timer || armed || drag) moveTo(e.clientX, e.clientY, e); };
   document.addEventListener("mousemove", mm);
-  document.addEventListener("mouseup", mu);
-  // pas d'ouverture de la fiche, de menu ou de glisser natif après un appui long
-  container.addEventListener("click", (e) => { if (blockClick) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener("mouseup", end);
+  container.addEventListener("click", (e) => { if (blockClick) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   container.addEventListener("contextmenu", (e) => { if (cardOf(e.target)) e.preventDefault(); });
   container.addEventListener("dragstart", (e) => e.preventDefault());
-  // la liste est redessinée : on retire les écouteurs posés sur la page
-  const obs = new MutationObserver(() => { if (!container.isConnected) { document.removeEventListener("touchmove", tm); document.removeEventListener("mousemove", mm); document.removeEventListener("mouseup", mu); obs.disconnect(); } });
+  const obs = new MutationObserver(() => {
+    if (container.isConnected) return;
+    document.removeEventListener("touchmove", tm); document.removeEventListener("touchend", end); document.removeEventListener("touchcancel", end);
+    document.removeEventListener("mousemove", mm); document.removeEventListener("mouseup", end);
+    obs.disconnect();
+  });
   obs.observe(document.getElementById("app"), { childList: true, subtree: true });
 }
 
 /** Sélection de fiches dans le carnet : ids sélectionnés (null = pas en mode sélection). */
 function carnetSelection() { return state.carnetSel || null; }
-function exitSelection() { state.carnetSel = null; document.body.classList.remove("selecting"); document.querySelector(".sel-bar")?.remove(); renderHome(); }
+function exitSelection() { state.carnetSel = null; document.body.classList.remove("selecting"); document.body.style.removeProperty("--selbar-h"); document.querySelector(".sel-bar")?.remove(); renderHome(); }
 
 /** Déplacer la sélection : vers un dossier de ce carnet, ou vers un autre carnet. */
 function chooseMoveTarget(n) {
@@ -4530,7 +4546,7 @@ function renderSelBar(visibleIds) {
   const allOn = visibleIds.length && visibleIds.every((id) => pick.has(id));
   const bar = h("div", { class: "sel-bar", role: "toolbar", "aria-label": "Actions sur la sélection" },
     h("div", { class: "sel-top" },
-      h("strong", {}, n ? `${n} sélectionnée${n > 1 ? "s" : ""}` : "Touchez des recettes"),
+      h("strong", {}, `${n} sélectionnée${n > 1 ? "s" : ""}`),
       h("button", { type: "button", class: "link-btn", onclick: () => { if (allOn) visibleIds.forEach((id) => pick.delete(id)); else visibleIds.forEach((id) => pick.add(id)); renderHome(); } }, allOn ? "Tout désélectionner" : "Tout sélectionner"),
       h("button", { type: "button", class: "link-btn", onclick: exitSelection }, "Terminé")),
     h("div", { class: "sel-actions" },
@@ -4561,6 +4577,7 @@ function renderSelBar(visibleIds) {
         exitSelection();
       }) }, icon("trash"), "Supprimer")));
   document.body.append(bar);
+  document.body.style.setProperty("--selbar-h", `${bar.offsetHeight}px`); // les dernières fiches restent visibles au-dessus
 }
 
 function renderCarnet() {
@@ -4634,34 +4651,40 @@ function renderCarnet() {
   const list = apply();
   const emptyMsg = () => h("p", { class: "empty" }, pick && !state.query.trim() && !state.carnetFilter
     ? `Le dossier « ${pick} » est vide : ouvrez une recette et touchez « Classer ».` : "Aucune recette ne correspond.");
-  const chosenSet = carnetSelection();
-  document.body.classList.toggle("selecting", !!chosenSet);
+  const selecting = () => state.carnetSel;
+  document.body.classList.toggle("selecting", !!selecting());
+  const mark = (c, id) => { const on = !!selecting()?.has(id); c.classList.toggle("selected", on); if (selecting()) c.setAttribute("aria-pressed", String(on)); else c.removeAttribute("aria-pressed"); };
   const card = (r) => {
     const c = recipeCard(r);
     c.dataset.id = r.id;
-    if (chosenSet) {
-      c.classList.add("selectable");
-      c.classList.toggle("selected", chosenSet.has(r.id));
-      c.setAttribute("aria-pressed", String(chosenSet.has(r.id)));
-      c.append(h("span", { class: "sel-mark", "aria-hidden": "true" }, icon("check")));
-      c.addEventListener("click", (e) => {
-        e.preventDefault();
-        if (chosenSet.has(r.id)) chosenSet.delete(r.id); else chosenSet.add(r.id);
-        c.classList.toggle("selected", chosenSet.has(r.id));
-        c.setAttribute("aria-pressed", String(chosenSet.has(r.id)));
-        renderSelBar(apply().map((x) => x.id));
-      });
-    }
+    c.setAttribute("draggable", "false");
+    c.querySelectorAll("img").forEach((im) => im.setAttribute("draggable", "false"));
+    c.append(h("span", { class: "sel-mark", "aria-hidden": "true" }, icon("check")));
+    mark(c, r.id);
+    c.addEventListener("click", (e) => {
+      const set = selecting();
+      if (!set) return; // hors sélection : la fiche s'ouvre
+      e.preventDefault();
+      if (set.has(r.id)) set.delete(r.id); else set.add(r.id);
+      mark(c, r.id);
+      renderSelBar(apply().map((x) => x.id));
+    });
     return c;
   };
   const cards = h("div", { class: "cards" }, list.map(card));
-  const canReorder = () => !chosenSet && !state.query.trim() && !state.carnetFilter;
-  enableCardDrag(cards, async (ids) => {
-    if (!canReorder()) return;
-    await saveBookOrder(cur, ids);
-    toast("Ordre enregistré");
+  const canReorder = () => !state.query.trim() && !state.carnetFilter;
+  enableCardDrag(cards, {
+    // appui long : mode sélection (sans redessiner la liste, le doigt reste posé), la fiche est cochée
+    onLong: (c) => {
+      if (!selecting()) { state.carnetSel = new Set(); state.carnetSelBook = cur; document.body.classList.add("selecting"); }
+      state.carnetSel.add(c.dataset.id);
+      cards.querySelectorAll(".card").forEach((x) => mark(x, x.dataset.id));
+      renderSelBar(apply().map((x) => x.id));
+    },
+    canDrag: canReorder,
+    onDrop: async (ids) => { await saveBookOrder(cur, ids); toast("Ordre enregistré"); },
   });
-  const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); if (chosenSet) renderSelBar(l.map((x) => x.id)); };
+  const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); if (selecting()) renderSelBar(l.map((x) => x.id)); };
   const search = h("input", {
     class: "input search", type: "search", placeholder: "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
     oninput: (e) => { state.query = e.target.value; refresh(); },
@@ -4677,11 +4700,8 @@ function renderCarnet() {
           refresh();
         } }, h("span", {}, label), h("small", {}, String(n))) : null;
     }));
-  const tools = h("div", { class: "carnet-tools" },
-    h("small", { class: "tools-hint" }, chosenSet ? "Touchez les recettes à sélectionner" : canReorder() ? "Appui long sur une fiche pour la déplacer" : "Pour changer l'ordre, effacez la recherche et les filtres"),
-    !chosenSet && h("button", { type: "button", class: "link-btn", onclick: () => { state.carnetSel = new Set(); state.carnetSelBook = cur; renderHome(); } }, "Sélectionner"));
-  if (chosenSet) setTimeout(() => renderSelBar(list.map((x) => x.id)), 0); else document.querySelector(".sel-bar")?.remove();
-  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search, filterRow, list.length ? tools : null,
+  if (selecting()) setTimeout(() => renderSelBar(list.map((x) => x.id)), 0); else document.querySelector(".sel-bar")?.remove();
+  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search, filterRow,
     list.length ? cards : h("div", { class: "cards" }, emptyMsg()));
 }
 
