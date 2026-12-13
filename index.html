@@ -273,7 +273,7 @@
   .tab .count { font-variant-numeric: tabular-nums; opacity: 0.7; }
 
   .field-label { display: block; font-weight: 650; margin-bottom: 8px; }
-  .book-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px; scrollbar-width: none; }
+  .book-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 10px; margin: 0 -2px; }
   .book-chips::-webkit-scrollbar { display: none; }
   .book-chip {
     flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
@@ -307,6 +307,7 @@
     background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
   .sel-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .sel-top strong { flex: 1; }
+  .sel-top { flex-wrap: wrap; row-gap: 4px; }
   .sel-top strong { white-space: nowrap; }
   .sel-top .link-btn { font-size: 14px; white-space: nowrap; }
   .sel-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -356,7 +357,7 @@
   .input:focus { border-color: var(--accent); outline: none; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-    height: 56px; padding: 0 20px; border-radius: var(--r-sm);
+    min-height: 56px; padding: 6px 20px; border-radius: var(--r-sm); line-height: 1.2; text-align: center; min-width: 0;
     border: 2px solid var(--line); background: var(--surface); font-weight: 650; font-size: 17px;
   }
   .btn:active { transform: scale(0.98); }
@@ -424,8 +425,14 @@
   .text-actions .btn.primary { flex: 1; }
   .web-block .or, .text-block .or { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: var(--muted); font-size: 14px; }
   .web-block .or::before, .web-block .or::after, .text-block .or::before, .text-block .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-  .share-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
-  .share-opt { width: 100%; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px; white-space: nowrap; text-decoration: none; color: var(--ink); }
+  /* Choix dans une fenêtre : une ligne par choix (libellés longs : « Synchroniser maintenant », noms de carnets) ;
+     deux colonnes seulement pour les libellés courts (Partager, Inviter). Le texte passe à la ligne entre deux mots, jamais au milieu. */
+  .share-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+  .share-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .share-opts.two .share-opt { gap: 8px; padding: 8px 10px; font-size: 16px; }
+  .share-opts.two .share-opt svg { width: 22px; height: 22px; }
+  @media (max-width: 340px) { .share-opts.two { grid-template-columns: minmax(0, 1fr); } }
+  .share-opt { width: 100%; min-width: 0; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 8px 14px; white-space: normal; text-align: left; line-height: 1.2; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
   .note-steps { margin: 0 0 14px; padding-left: 1.3em; line-height: 1.45; }
   .note-steps li { margin: 4px 0; }
@@ -706,6 +713,12 @@
   .faim-tile small { color: var(--muted); font-size: 13.5px; line-height: 1.25; }
   .faim-tile[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .faim-tiles.compact .faim-tile { min-height: 62px; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 8px 12px; text-align: left; }
+  .faim-tile > span:not(.faim-emoji) { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+  @media (max-width: 380px) {
+    .faim-tiles.compact .faim-tile { gap: 7px; padding: 8px 9px; }
+    .faim-tiles.compact .faim-emoji { font-size: 24px; }
+    .faim-tile small { font-size: 12.5px; }
+  }
   .faim-tiles.compact .faim-tile > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .faim-tiles.compact .faim-emoji { font-size: 26px; }
   .faim-tiles.compact .faim-tile small { font-size: 12.5px; }
@@ -1124,14 +1137,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.68.2"></script>
-<script src="extracteur.js?v=2.68.2"></script>
+<script src="config.js?v=2.68.3"></script>
+<script src="extracteur.js?v=2.68.3"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.68.2";
+const APP_VERSION = "2.68.3";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1798,7 +1811,7 @@ async function openInvite(book) {
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "inv-title" },
     h("h2", { id: "inv-title", tabindex: "-1" }, "Inviter dans le carnet"),
     h("p", { class: "site-help" }, `Les personnes qui reçoivent ce lien pourront voir et modifier « ${book.name} ».`),
-    h("div", { class: "share-opts" },
+    h("div", { class: "share-opts two" },
       navigator.share && opt("share", "Partager…", async () => { try { await navigator.share({ title: `Carnet « ${book.name} »`, text }); close(); } catch { /* annulé */ } }),
       opt("chat", "WhatsApp", null, `https://wa.me/?text=${enc(text)}`),
       opt("message", "SMS", null, `sms:&body=${enc(text)}`),
@@ -4016,7 +4029,7 @@ async function openShare(recipe) {
   const enc = encodeURIComponent;
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "share-title" },
     h("h2", { id: "share-title", tabindex: "-1" }, "Partager la recette"),
-    h("div", { class: "share-opts" },
+    h("div", { class: "share-opts two" },
       navigator.share && opt("share", "Partager…", async () => {
         try { await navigator.share({ title: subject, text }); close(); } catch { /* annulé */ }
       }),
