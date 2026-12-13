@@ -191,6 +191,7 @@
   .hero.compact .bb { padding-bottom: 0; }
   .hero.compact .bb-rule, .hero.compact .be-rule { display: none; }
 
+  html { scroll-padding-top: calc(76px + var(--safe-top)); }
   /* ── Barre du haut ─────────────────────────────── */
   .topbar {
     position: sticky; top: 0; z-index: 10;
@@ -407,7 +408,7 @@
   .ed-photo-btns .btn svg { flex: none; }
   .ed-photo-btns .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .text-size-btn span { font: 700 18px/1 var(--rounded); letter-spacing: -0.5px; }
-  .ob-box { width: min(420px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 28px 24px 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
+  .ob-box { width: min(420px, 100%); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px); overflow-y: auto; padding: 28px 24px 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
   .ob-box h2 { margin: 14px 0 6px; font: var(--head-w) 28px/1.15 var(--head); }
   .ob-box .po-sub { margin: 0 0 18px; font-size: 17px; line-height: 1.45; }
   .ob-list { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; gap: 10px; text-align: left; }
@@ -436,7 +437,7 @@
   /* Choix dans une fenêtre : une ligne par choix (libellés longs : « Synchroniser maintenant », noms de carnets) ;
      deux colonnes seulement pour les libellés courts (Partager, Inviter). Le texte passe à la ligne entre deux mots, jamais au milieu. */
   .share-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
-  .write-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); display: flex; flex-direction: column; }
+  .write-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - var(--safe-top) - max(var(--safe-bottom), var(--kb, 0px)) - 20px); display: flex; flex-direction: column; }
   .write-dlg[open] { display: flex; }
   .wz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .wz-top h2 { margin: 0; }
@@ -493,7 +494,7 @@
   .share-dlg h2:focus { outline: none; }
   .note-steps { margin: 0 0 14px; padding-left: 1.3em; line-height: 1.45; }
   .note-steps li { margin: 4px 0; }
-  .note-dlg { max-height: 88vh; overflow-y: auto; }
+  .note-dlg { max-height: min(88vh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)); overflow-y: auto; }
   .note-list { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
   .note-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .note-item.off { opacity: 0.45; }
@@ -505,7 +506,7 @@
   .note-kind { color: var(--muted); font-size: 12px; }
   .note-snip { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
   .note-join { font-size: 13px; display: flex; gap: 6px; align-items: center; }
-  .progress-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .progress-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(12px + var(--safe-top)) 24px calc(12px + var(--safe-bottom)); background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .po-box { width: min(100%, 380px); padding: 26px 22px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 20px 50px -20px rgb(0 0 0 / .6); }
   .po-box h2 { margin: 12px 0 6px; font: var(--head-w) 22px/1.25 var(--head); }
   .po-sub { margin: 0 0 16px; color: var(--muted); font-size: 15px; line-height: 1.4; }
@@ -1040,8 +1041,10 @@
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   body.has-cookbar .toast { bottom: calc(96px + var(--safe-bottom) + var(--timers-h, 0px)); }
 
+  /* fenêtres : jamais sous l'encoche / la Dynamic Island ni sous la barre d'accueil de l'iPhone */
   dialog {
-    width: min(560px, calc(100% - 24px)); max-height: calc(100% - 40px); padding: 22px;
+    inset: var(--safe-top) 0 max(var(--safe-bottom), var(--kb, 0px)) 0;
+    width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - var(--safe-top) - max(var(--safe-bottom), var(--kb, 0px)) - 24px); padding: 22px;
     border: 0; border-radius: 22px; background: var(--bg); color: var(--ink);
   }
   dialog { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -1250,18 +1253,31 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.77.0"></script>
-<script src="extracteur.js?v=2.77.0"></script>
+<script src="config.js?v=2.77.1"></script>
+<script src="extracteur.js?v=2.77.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.77.0";
+const APP_VERSION = "2.77.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
 const EMBEDDED = location.protocol === "letuscook:" || location.hostname === "appassets.androidplatform.net";
+
+/* Clavier ouvert (iPhone, Android) : les fenêtres se placent au-dessus du clavier au lieu d'être poussées vers le haut,
+   sous l'encoche ; le champ touché reste visible dans la fenêtre. */
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const kb = () => document.documentElement.style.setProperty("--kb", `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+  vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb);
+  document.addEventListener("focusin", (e) => {
+    const el = e.target;
+    if (!el.closest?.("dialog") || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    setTimeout(() => { kb(); el.scrollIntoView({ block: "nearest" }); }, 350);
+  });
+}
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Importer */
