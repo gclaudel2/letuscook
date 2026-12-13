@@ -428,6 +428,30 @@
   /* Choix dans une fenêtre : une ligne par choix (libellés longs : « Synchroniser maintenant », noms de carnets) ;
      deux colonnes seulement pour les libellés courts (Partager, Inviter). Le texte passe à la ligne entre deux mots, jamais au milieu. */
   .share-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+  .write-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); display: flex; flex-direction: column; }
+  .write-dlg[open] { display: flex; }
+  .wz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wz-top h2 { margin: 0; }
+  .wz-bar { display: flex; gap: 6px; margin: 12px 0 6px; }
+  .wz-bar span { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+  .wz-bar span.on { background: var(--accent); }
+  .wz-step { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  .wz-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+  .wz-area { flex: 1; min-height: 42dvh; resize: none; font: 400 17px/1.5 var(--sans, system-ui, sans-serif); letter-spacing: normal; }
+  .wz-photo { min-height: 90px; }
+  .write-dlg .ed-photo-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .write-dlg .ed-photo-btns .btn { flex-direction: column; min-height: 64px; height: auto; padding: 8px 4px; gap: 4px; font-size: 13px; }
+  .write-dlg .ed-photo-btns .btn span { white-space: normal; overflow: visible; }
+  .wz-photo img { width: 100%; max-height: 200px; object-fit: cover; display: block; }
+  .wz-stepper { display: flex; align-items: center; gap: 18px; }
+  .wz-stepper .round-btn { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: 700 24px/1 var(--rounded); }
+  .wz-num { font: 800 24px/1 var(--rounded); min-width: 2ch; text-align: center; }
+  .wz-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wz-min { display: flex; align-items: center; gap: 8px; }
+  .wz-min .input { min-width: 0; }
+  .wz-min span { color: var(--muted); }
+  .wz-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 12px; }
+  .wz-nav .btn { margin: 0; }
   .share-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .share-opts.two .share-opt { gap: 8px; padding: 8px 10px; font-size: 16px; }
   .share-opts.two .share-opt svg { width: 22px; height: 22px; }
@@ -1137,14 +1161,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.68.3"></script>
-<script src="extracteur.js?v=2.68.3"></script>
+<script src="config.js?v=2.69.0"></script>
+<script src="extracteur.js?v=2.69.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.68.3";
+const APP_VERSION = "2.69.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2771,6 +2795,10 @@ function renderExtractPanel() {
       h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => createFromTextBlock(textArea.value) },
         state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
     h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la dans le champ (appui long › Coller)."));
+  const writeBlock = h("div", { class: "text-block write-block" },
+    blockHead(PEN_ICON(), "Écrire une recette"),
+    h("p", { class: "hint x", style: "margin-top:0" }, "Titre, photo, ingrédients puis étapes : écrivez au kilomètre, la fiche est mise en forme toute seule."),
+    h("button", { class: "btn primary", type: "button", onclick: openWriteWizard }, state.writeDraft ? "Reprendre ma recette" : "Commencer"));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
@@ -2787,11 +2815,154 @@ function renderExtractPanel() {
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
     textBlock,
+    writeBlock,
     h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, blockHead(linkIcon(), "Lien d'une recette"), form),
     modeBox,
     h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici : appui long dans le champ › Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
   );
+}
+
+/* ════════════ Écrire une recette : assistant en 3 étapes ════════════ */
+/* 1. titre, photo, personnes, temps · 2. ingrédients · 3. étapes. On écrit au kilomètre (lignes, virgules ou phrases) :
+ * l'appli découpe ingrédients et étapes, puis crée la vraie fiche. Le brouillon reste en mémoire si on ferme la fenêtre. */
+const PEN_ICON = () => lineIcon('<path d="M12 36l3-10 17-17 7 7-17 17z"/><path d="M28 13l7 7"/><path d="M12 36l10-3"/><path d="M10 41h28"/>');
+
+/** « 200 g de farine, 3 œufs ; sel » → ["200 g de farine", "3 œufs", "sel"] (virgules hors parenthèses, pas 1,5). */
+function splitWrittenItems(text) {
+  const parts = []; let depth = 0, cur = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    const decimal = c === "," && /\d/.test(text[i - 1] || "") && /\d/.test(text[i + 1] || "");
+    if ((c === "," || c === ";") && depth === 0 && !decimal) { parts.push(cur); cur = ""; continue; }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts.map((s) => s.trim().replace(/^(?:et|puis)\s+/i, "").replace(/^[-•*·–]\s*/, "").replace(/[.;:]+$/, "").trim()).filter(Boolean);
+}
+
+/** Ingrédients écrits au kilomètre → liste d'ingrédients (une ligne = un ou plusieurs ingrédients séparés par des virgules). */
+function writtenIngredients(text) {
+  const out = [];
+  let section;
+  for (const raw of String(text || "").split(/\n+/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    // « Pour la pâte : » → sous-partie
+    const head = /^(?:pour\s+(?:la|le|les|l['’])\s*.{2,40}|[^\d,]{2,30})\s*:\s*$/i.exec(line);
+    if (head) { section = line.replace(/\s*:\s*$/, ""); continue; }
+    for (const it of splitWrittenItems(line.replace(/^\d{1,2}[.)]\s+(?=\D)/, ""))) out.push({ ...ZBC.parseIngredient(it), section });
+  }
+  return out;
+}
+
+/** Étapes écrites au kilomètre → étapes (lignes, numéros « 1. », puces ; un long paragraphe est coupé en phrases). */
+function writtenSteps(text) {
+  const t = String(text || "").trim();
+  if (!t) return [];
+  let lines = t.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // tout d'un bloc : une étape par phrase (« … 180 °C. Mélanger … »), sans couper « 1,5 » ni « env. »
+  if (lines.length === 1) lines = t.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý])/).map((x) => x.trim()).filter(Boolean);
+  return ZBC.splitSteps(lines.map((l) => ({ text: l }))).filter((s) => s.text && s.text.length >= 3);
+}
+
+function openWriteWizard() {
+  const d = state.writeDraft || (state.writeDraft = { step: 1, title: "", servings: 4, prep: "", cook: "", ings: "", steps: "", photoFile: null, photoUrl: "" });
+  const dlg = h("dialog", { class: "share-dlg write-dlg", "aria-labelledby": "write-title" });
+  const close = () => dlg.close();
+  const draw = () => {
+    const bar = h("div", { class: "wz-bar", "aria-hidden": "true" }, [1, 2, 3].map((i) => h("span", { class: i <= d.step ? "on" : "" })));
+    const label = ["Titre, photo et personnes", "Ingrédients", "Étapes"][d.step - 1];
+    let body, next;
+    if (d.step === 1) {
+      const title = h("input", { class: "input", type: "text", value: d.title, placeholder: "Tarte au citron de Mamie", maxlength: "120", oninput: (e) => { d.title = e.target.value; } });
+      const preview = h("div", { class: "ed-photo wz-photo" },
+        d.photoFile ? h("img", { src: URL.createObjectURL(d.photoFile), alt: "Photo de la recette" })
+          : d.photoUrl ? h("img", { src: d.photoUrl, alt: "Photo de la recette", referrerpolicy: "no-referrer" })
+          : h("span", { class: "muted-inline" }, "Pas de photo"));
+      const pick = (e) => {
+        const f = [...(e.target.files || [])].find((x) => x.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(x.name));
+        e.target.value = "";
+        if (f) { d.photoFile = f; d.photoUrl = ""; draw(); }
+      };
+      const camIn = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: pick });
+      const libIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: pick });
+      const pers = h("strong", { class: "wz-num" }, String(d.servings));
+      const num = (key, ph) => h("input", { class: "input", type: "number", inputmode: "numeric", min: "0", step: "1", value: d[key], placeholder: ph, oninput: (e) => { d[key] = e.target.value; } });
+      body = [
+        h("div", { class: "group" }, h("label", { class: "field-label" }, "Titre"), title),
+        h("div", { class: "group" }, h("label", { class: "field-label" }, "Photo"), preview, camIn, libIn,
+          h("div", { class: "ed-photo-btns" },
+            h("button", { type: "button", class: "btn", onclick: () => camIn.click() }, icon("camera"), h("span", {}, "Appareil")),
+            h("button", { type: "button", class: "btn", onclick: () => libIn.click() }, icon("image"), h("span", {}, "Photothèque")),
+            h("button", { type: "button", class: "btn", onclick: async () => {
+              if (!d.title.trim()) { title.focus(); toast("Donnez d'abord un titre à la recette."); return; }
+              const url = await suggestPhotoDialog(d.title.trim());
+              if (url) { d.photoUrl = url; d.photoFile = null; draw(); }
+            } }, icon("search"), h("span", {}, "Suggérer")))),
+        h("div", { class: "group" }, h("label", { class: "field-label" }, "Personnes"),
+          h("div", { class: "wz-stepper" },
+            h("button", { type: "button", class: "round-btn", "aria-label": "Une personne de moins", onclick: () => { d.servings = Math.max(1, d.servings - 1); pers.textContent = d.servings; } }, "−"),
+            pers,
+            h("button", { type: "button", class: "round-btn", "aria-label": "Une personne de plus", onclick: () => { d.servings = Math.min(99, d.servings + 1); pers.textContent = d.servings; } }, "+"))),
+        h("div", { class: "wz-times" },
+          h("div", { class: "group" }, h("label", { class: "field-label" }, "Préparation"), h("div", { class: "wz-min" }, num("prep", "20"), h("span", {}, "min"))),
+          h("div", { class: "group" }, h("label", { class: "field-label" }, "Cuisson"), h("div", { class: "wz-min" }, num("cook", "25"), h("span", {}, "min")))),
+      ];
+      next = () => { if (!d.title.trim()) { title.focus(); toast("Donnez un titre à la recette."); return false; } return true; };
+      setTimeout(() => { if (!d.title) title.focus(); }, 50);
+    } else {
+      const key = d.step === 2 ? "ings" : "steps";
+      const area = h("textarea", { class: "input wz-area", spellcheck: "true",
+        placeholder: d.step === 2 ? "200 g de farine\n100 g de beurre, 3 citrons, 150 g de sucre\n3 œufs\n\nUne ligne par ingrédient, ou séparés par des virgules."
+          : "Préchauffer le four à 180 °C.\nMélanger la farine et le beurre, puis ajouter les œufs.\nCuire 25 minutes.\n\nUne ligne par étape, ou tout d'un bloc : les phrases sont séparées.",
+        oninput: (e) => { d[key] = e.target.value; } });
+      area.value = d[key];
+      body = [area];
+      next = () => true;
+      setTimeout(() => area.focus(), 50);
+    }
+    const finish = async (btn) => {
+      const ingredients = writtenIngredients(d.ings), steps = writtenSteps(d.steps);
+      if (!ingredients.length && !steps.length) { toast("Écrivez au moins les ingrédients ou les étapes."); return; }
+      const bookId = await chooseBook("Enregistrer dans…");
+      if (!bookId) return;
+      btn.disabled = true;
+      const n = (v) => { const x = parseInt(v, 10); return Number.isFinite(x) && x > 0 ? x : null; };
+      const prep = n(d.prep), cook = n(d.cook);
+      const recipe = { title: d.title.trim(), siteName: "Ma recette", servings: d.servings, prepTimeMin: prep, cookTimeMin: cook,
+        totalTimeMin: prep || cook ? (prep || 0) + (cook || 0) : null, ingredients, steps, extractedAt: new Date().toISOString() };
+      try {
+        if (d.photoFile) {
+          const img = await photoJpeg(d.photoFile, 1400, 0.82);
+          if (img) { recipe.image = img; recipe.imageCustom = true; }
+        } else if (d.photoUrl) { recipe.image = d.photoUrl; recipe.imageCustom = true; }
+        const saved = await saveRecipe(recipe, bookId);
+        state.writeDraft = null;
+        close();
+        go(`#/r/${encodeURIComponent(saved.id)}`);
+      } catch (err) {
+        btn.disabled = false;
+        toast(err?.message || "La fiche n'a pas pu être créée.");
+      }
+    };
+    const back = h("button", { type: "button", class: "btn", onclick: () => { if (d.step > 1) { d.step--; draw(); } else close(); } }, d.step > 1 ? "Retour" : "Annuler");
+    const fwd = h("button", { type: "button", class: "btn primary" }, d.step < 3 ? (d.step === 1 ? "Suivant : ingrédients" : "Suivant : étapes") : "Créer la fiche");
+    fwd.addEventListener("click", () => { if (d.step < 3) { if (next()) { d.step++; draw(); } } else finish(fwd); });
+    dlg.replaceChildren(
+      h("div", { class: "wz-top" }, h("h2", { id: "write-title", tabindex: "-1" }, "Écrire une recette"),
+        h("button", { type: "button", class: "icon-btn", "aria-label": "Fermer (le brouillon est gardé)", onclick: close }, icon("close"))),
+      bar,
+      h("p", { class: "wz-step" }, `${d.step} sur 3 · ${label}`),
+      h("div", { class: "wz-body" }, ...body),
+      h("div", { class: "wz-nav" }, back, fwd));
+  };
+  draw();
+  dlg.addEventListener("close", () => { dlg.remove(); if (location.hash === "#/lien") renderHome(); }); // « Commencer » devient « Reprendre ma recette »
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 /* Journal de progression de l'extraction */
