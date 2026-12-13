@@ -590,6 +590,14 @@
     background: rgba(0,0,0,.55); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   }
   .zoom-badge svg { width: 18px; height: 18px; }
+  .r-image-wrap { position: relative; }
+  .r-image-wrap .r-image { margin-bottom: 18px; }
+  .img-actions { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; align-items: center; }
+  .img-actions .zoom-badge { position: static; border: 0; cursor: zoom-in; }
+  .photo-change { width: 34px; height: 34px; border-radius: 50%; border: 0; display: grid; place-items: center;
+    background: rgba(0,0,0,.55); color: #fff; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .photo-change svg { width: 18px; height: 18px; }
+  .add-photo { margin: 0 0 10px; }
   .photo-viewer {
     position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0;
     border: 0; background: #000; color: #fff; overflow: hidden;
@@ -1224,14 +1232,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.74.0"></script>
-<script src="extracteur.js?v=2.74.0"></script>
+<script src="config.js?v=2.74.1"></script>
+<script src="extracteur.js?v=2.74.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.74.0";
+const APP_VERSION = "2.74.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3108,6 +3116,50 @@ function collectPages(first) {
     if (launch && pages.length) runPhotoExtraction(pages);
   });
   draw();
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Changer la photo de la fiche : prendre une photo, photothèque, ou photo suggérée. Les pages de la recette restent gardées. */
+function changeRecipePhoto(recipe, saved) {
+  const inBook = state.recipes.includes(recipe);
+  const apply = async (image) => {
+    recipe.image = image;
+    recipe.imageCustom = true; // affichée en tête, avant les pages de la recette
+    if (inBook) await touchRecipe(recipe); else rememberView(recipe, false);
+    route();
+  };
+  const pick = async (e) => {
+    const f = [...(e.target.files || [])].find((x) => x.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(x.name));
+    e.target.value = "";
+    if (!f) return;
+    dlg.close();
+    const img = await photoJpeg(f, 1400, 0.82);
+    if (!img) { toast("Cette photo n'a pas pu être lue : choisissez-en une autre."); return; }
+    await apply(img);
+  };
+  const camIn = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: pick });
+  const libIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: pick });
+  const scans = Array.isArray(recipe.photos) ? recipe.photos : [];
+  const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "cp-title" },
+    h("h2", { id: "cp-title", tabindex: "-1" }, "Photo de la fiche"),
+    h("div", { class: "share-opts" },
+      h("button", { type: "button", class: "btn share-opt", onclick: () => camIn.click() }, icon("camera"), "Prendre une photo"),
+      h("button", { type: "button", class: "btn share-opt", onclick: () => libIn.click() }, icon("image"), "Photothèque"),
+      h("button", { type: "button", class: "btn share-opt", onclick: async () => {
+        dlg.close();
+        const url = await suggestPhotoDialog(recipe.title);
+        if (url) await apply(url);
+      } }, icon("search"), "Suggérer une photo"),
+      recipe.imageCustom && scans.length > 0 && h("button", { type: "button", class: "btn share-opt", onclick: async () => {
+        dlg.close();
+        recipe.image = scans[0]; delete recipe.imageCustom;
+        if (inBook) await touchRecipe(recipe); else rememberView(recipe, false);
+        route();
+      } }, icon("refresh"), "Remettre la photo de la recette")),
+    camIn, libIn,
+    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: () => dlg.close() }, "Annuler"));
+  dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
 }
@@ -6606,9 +6658,16 @@ function renderRecipe(recipe, { saved }) {
     const figure = h("button", { type: "button", class: "r-image", "aria-label": photos.length > 1 ? `Agrandir les ${photos.length} photos` : "Agrandir la photo",
       onclick: () => openPhotoViewer(photos) });
     const el = h("img", { src: img, alt: "", referrerpolicy: "no-referrer" });
-    el.addEventListener("error", () => figure.remove());
-    figure.append(el, h("span", { class: "zoom-badge", "aria-hidden": "true" }, icon("zoom"), photos.length > 1 ? `${photos.length} photos` : null));
-    header.push(figure);
+    figure.append(el);
+    // en bas à droite : changer la photo de la fiche (photo du plat…), puis agrandir
+    const actions = h("div", { class: "img-actions" },
+      h("button", { type: "button", class: "photo-change", "aria-label": "Changer la photo de la fiche", onclick: () => changeRecipePhoto(recipe, saved) }, icon("camera")),
+      h("button", { type: "button", class: "zoom-badge", "aria-label": figure.getAttribute("aria-label"), onclick: () => openPhotoViewer(photos) }, icon("zoom"), photos.length > 1 ? `${photos.length} photos` : null));
+    const wrap = h("div", { class: "r-image-wrap" }, figure, actions);
+    el.addEventListener("error", () => wrap.replaceChildren(h("button", { type: "button", class: "link-btn add-photo", onclick: () => changeRecipePhoto(recipe, saved) }, icon("camera"), "Ajouter une photo")));
+    header.push(wrap);
+  } else {
+    header.push(h("button", { type: "button", class: "link-btn add-photo", onclick: () => changeRecipePhoto(recipe, saved) }, icon("camera"), "Ajouter une photo"));
   }
   if (recipe.chef) header.push(h("p", { class: "r-chef" }, `Recette du chef ${recipe.chef}`));
   header.push(h("h1", { class: "r-title" }, recipe.title));
