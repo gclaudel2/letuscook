@@ -465,6 +465,9 @@
   .fsel { flex: none; height: 34px; padding: 0 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 600 13px/1 var(--sans); -webkit-appearance: none; appearance: none; white-space: nowrap; max-width: 60vw; text-overflow: ellipsis; text-align: center; text-align-last: center; }
   .fsel.on { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
   .fsel.fbtn { padding: 0 9px; flex: none; }
+  .folder-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; margin-top: 5px; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .folder-tag svg { width: 12px; height: 12px; flex: none; }
   .book-of { display: flex; align-items: center; gap: 4px; }
   .book-of svg { width: 13px; height: 13px; }
   .other-books { margin-top: 18px; }
@@ -1209,14 +1212,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.72.0"></script>
-<script src="extracteur.js?v=2.72.0"></script>
+<script src="config.js?v=2.72.1"></script>
+<script src="extracteur.js?v=2.72.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.72.0";
+const APP_VERSION = "2.72.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -5023,7 +5026,7 @@ function renderCarnet() {
   document.body.classList.toggle("selecting", !!selecting());
   const mark = (c, id) => { const on = !!selecting()?.has(id); c.classList.toggle("selected", on); if (selecting()) c.setAttribute("aria-pressed", String(on)); else c.removeAttribute("aria-pressed"); };
   const card = (r) => {
-    const c = recipeCard(r);
+    const c = recipeCard(r, { hideFolder: !!pick }); // dans un dossier ouvert, son nom serait redondant
     c.dataset.id = r.id;
     c.setAttribute("draggable", "false");
     c.querySelectorAll("img").forEach((im) => im.setAttribute("draggable", "false"));
@@ -5145,14 +5148,16 @@ function thumbWithImage(cls, url, letter, onFail) {
   return thumb;
 }
 
-function recipeCard(r) {
+function recipeCard(r, { hideFolder = false } = {}) {
   const thumb = thumbWithImage("thumb", safeImageUrl(r.image), (r.title || "?").trim().charAt(0).toUpperCase());
   const cookedN = Array.isArray(r.my?.cooked) ? r.my.cooked.length : 0;
   const meta = [r.my?.stars ? "★".repeat(r.my.stars) : "", r.siteName, formatMinutes(r.totalTimeMin), cookedN ? `faite ${cookedN}×` : ""].filter(Boolean).join(" · ");
   return h("a", { class: "card", href: `#/r/${encodeURIComponent(r.id)}` },
     thumb,
     r.unseen && h("span", { class: "badge new-badge" }, r.updatedBy ? `Nouveau · ${r.updatedBy}` : "Nouveau"),
-    h("div", { class: "body" }, h("h3", {}, r.title), meta && h("div", { class: "meta" }, meta)),
+    h("div", { class: "body" }, h("h3", {}, r.title),
+      r.folder && !hideFolder && h("span", { class: "folder-tag" }, icon("folder"), r.folder), // dossier du carnet
+      meta && h("div", { class: "meta" }, meta)),
   );
 }
 
