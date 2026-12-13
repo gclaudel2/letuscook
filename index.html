@@ -1074,14 +1074,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.62.4"></script>
-<script src="extracteur.js?v=2.62.4"></script>
+<script src="config.js?v=2.63.0"></script>
+<script src="extracteur.js?v=2.63.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.62.4";
+const APP_VERSION = "2.63.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1932,26 +1932,38 @@ function parseVoiceCommand(raw) {
 
 /**
  * Détecteur de passage de la main : quelque chose de gros (proche de la caméra) qui passe vite devant l'écran,
- * c'est-à-dire qui apparaît et disparaît en moins d'une seconde. Un mouvement qui dure (quelqu'un qui s'affaire
- * juste devant) est ignoré jusqu'au retour au calme.
+ * c'est-à-dire qui apparaît et disparaît en moins d'une seconde. Le sens du passage choisit l'étape :
+ * de gauche à droite (pour la personne face à l'écran) = suivante, de droite à gauche = précédente.
+ * Un mouvement qui dure (quelqu'un qui s'affaire juste devant) est ignoré jusqu'au retour au calme.
+ * La caméra de face voit la scène inversée : la droite de la personne est à gauche de l'image.
  */
 function createWaveDetector() {
-  let burstStart = 0, peak = 0, cooldownUntil = 0, needCalm = false;
+  let burstStart = 0, cooldownUntil = 0, needCalm = false, xs = [];
   return {
-    reset() { burstStart = 0; peak = 0; cooldownUntil = 0; needCalm = false; },
+    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; xs = []; },
+    /** → "next", "prev" ou false */
     feed(motion, cx, now, threshold) {
       if (needCalm) { if (motion < threshold * 0.4) needCalm = false; return false; }
       if (now < cooldownUntil) return false;
       if (motion >= threshold) {
-        if (!burstStart) { burstStart = now; peak = 0; }
-        peak = Math.max(peak, motion);
+        if (!burstStart) { burstStart = now; xs = []; }
+        if (cx != null) xs.push(cx);
         if (now - burstStart > 1200) { burstStart = 0; needCalm = true; } // mouvement qui dure : on attend le calme
         return false;
       }
       if (burstStart && motion < threshold * 0.6) {
         const dur = now - burstStart;
         burstStart = 0;
-        if (dur <= 1000) { cooldownUntil = now + 1200; return true; } // passage rapide d'une main proche
+        if (dur > 1000) return false;
+        cooldownUntil = now + 1200;
+        // sens du passage : début et fin de la trace ; dans l'image, la droite de la personne est à gauche
+        if (xs.length >= 2) {
+          const k = Math.max(1, Math.floor(xs.length / 3));
+          const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+          const shift = avg(xs.slice(-k)) - avg(xs.slice(0, k));
+          if (shift > 0.2) return "prev";   // vers la droite de l'image = de droite à gauche pour la personne
+        }
+        return "next";                      // de gauche à droite, ou sens incertain : on avance
       }
       return false;
     },
@@ -2100,6 +2112,24 @@ const Voice = {
   prefetch(text) { if (text && this.available()) this.get(text).catch(() => {}); },
 };
 
+/** Reconnaissance vocale de l'app (Android) : même forme que celle du navigateur (start, abort, onresult…). */
+class NativeSpeechRec {
+  constructor() { this.onresult = null; this.onerror = null; this.onend = null; NativeSpeechRec.current = this; }
+  start() { NativeSpeechRec.current = this; Native.post({ type: "stt-start" }); }
+  abort() { Native.post({ type: "stt-stop" }); }
+}
+window.LUC_stt = (ev) => {
+  const rec = NativeSpeechRec.current;
+  if (!rec || !ev) return;
+  if (ev.type === "result" && rec.onresult) rec.onresult({ results: [Object.assign((ev.alts || []).map((t) => ({ transcript: t })), { isFinal: true })] });
+  else if (ev.type === "error" && rec.onerror) rec.onerror({ error: ev.error });
+  else if (ev.type === "end" && rec.onend) rec.onend();
+};
+const nativeSTT = () => !!(ZBC.APP && ZBC.APP.stt && Native);
+const nativeTTS = () => !!(ZBC.APP && ZBC.APP.tts && Native);
+let ttsDone = null;
+window.LUC_ttsDone = (id) => { if (ttsDone && ttsDone.id === id) { const f = ttsDone.fn; ttsDone = null; f(); } };
+
 const HandsFree = {
   ctx: null,                       // fourni par le mode cuisine
   voiceOn: false, gestureOn: false, readOn: false,
@@ -2108,9 +2138,9 @@ const HandsFree = {
   audio: null,
   status: "",
 
-  get voiceSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); },
+  get voiceSupported() { return nativeSTT() || !!(window.SpeechRecognition || window.webkitSpeechRecognition); },
   get gestureSupported() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); },
-  get readSupported() { return "speechSynthesis" in window || typeof Audio !== "undefined"; },
+  get readSupported() { return nativeTTS() || "speechSynthesis" in window || typeof Audio !== "undefined"; },
 
   attach(ctx) {
     this.ctx = ctx;
@@ -2169,7 +2199,7 @@ const HandsFree = {
 
   /* ── voix ── */
   startVoice() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SR = nativeSTT() ? NativeSpeechRec : window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { toast("La reconnaissance vocale n'est pas disponible sur cet appareil."); return false; }
     this.voiceOn = true;
     const rec = new SR();
@@ -2184,7 +2214,8 @@ const HandsFree = {
     rec.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         this.stopVoice();
-        toast("Micro ou reconnaissance vocale refusés. Autorisez le micro pour ce site dans les réglages du navigateur, et vérifiez que la dictée vocale est activée sur le smartphone.");
+        toast(nativeSTT() ? "Micro refusé : autorisez le micro pour Let Us Cook dans les réglages du téléphone (Applications › Let Us Cook › Autorisations)."
+          : "Micro ou reconnaissance vocale refusés. Autorisez le micro pour ce site dans les réglages du navigateur, et vérifiez que la dictée vocale est activée sur le smartphone.");
       } else if (e.error === "network") {
         this.setStatus("Reconnaissance vocale : réseau indisponible");
       }
@@ -2233,7 +2264,13 @@ const HandsFree = {
           this.setStatus(err && err.code === "VOICE_DISABLED" ? "Voix du smartphone (Gemini non configuré)" : "Voix Gemini indisponible : voix du smartphone");
         }
       }
-      // Secours : voix intégrée (muette si l'iPhone est en mode silencieux)
+      // Voix du téléphone, par l'app (Android, et iPhone même en mode silencieux)
+      if (nativeTTS()) {
+        ttsDone = { id: token, fn: finish };
+        Native.post({ type: "tts", text, id: token });
+        return;
+      }
+      // Secours : voix intégrée du navigateur (muette si l'iPhone est en mode silencieux)
       if (!("speechSynthesis" in window)) return finish();
       try {
         const u = new SpeechSynthesisUtterance(text);
@@ -2249,6 +2286,7 @@ const HandsFree = {
   stopReading() {
     this.speakToken++;
     this.speaking = false;
+    if (nativeTTS()) { ttsDone = null; Native.post({ type: "tts-stop" }); }
     try { speechSynthesis.cancel(); } catch { /* */ }
     Sound.stop(!this.readOn);
     if (this.voiceOn) this.listen();
@@ -2305,11 +2343,12 @@ const HandsFree = {
         const m = motionBetween(gray, this.prevGray, W);
         const meter = document.getElementById("motion-meter");
         if (meter) meter.style.transform = `scaleX(${Math.min(1, m.share / level())})`;
-        if (this.detector.feed(m.share, m.cx, performance.now(), level())) this.run({ type: "next" }, "👋 signe de la main détecté");
+        const way = this.detector.feed(m.share, m.cx, performance.now(), level());
+        if (way) this.run({ type: way }, way === "prev" ? "👋 étape précédente" : "👋 étape suivante");
       }
       this.prevGray = gray;
     }, 70);
-    if (!silent) this.setStatus("Passez la main devant l'écran pour avancer");
+    if (!silent) this.setStatus("Main de gauche à droite : étape suivante · de droite à gauche : précédente");
     return true;
   },
   stopGesture(keepFlag = false) {
@@ -3607,6 +3646,17 @@ const Onboarding = {
         h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => (i && !last ? (i--, draw()) : finish(false)) }, last ? "Terminer" : i ? "Retour" : "Passer le tuto"));
     };
     draw();
+    // balayage : vers la gauche = écran suivant, vers la droite = écran précédent
+    let x0 = null, y0 = null;
+    el.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener("touchend", (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      if (dx < 0 && i < slides.length - 1) { i++; draw(); }
+      else if (dx > 0 && i > 0) { i--; draw(); }
+    });
     document.body.append(el);
     ScrollLock.lock();
     box.querySelector("button")?.focus();
@@ -4689,7 +4739,7 @@ const PAIR_RULES = [
   ["pomme", /pomme|poire|tatin|coing|rhubarbe/, [
     ["Blanc moelleux", "Coteaux du Layon, Vouvray moelleux", "le chenin aux notes de pomme cuite et de miel"],
     ["Sans raisin", "Cidre brut ou poiré", "l'accord normand par excellence"]], null],
-  ["dessert", /gateau|tarte sucree|cake|creme brulee|creme caramel|flan|clafoutis|crepe|gaufre|tiramisu|panna cotta|mousse|madeleine|financier|cookie|muffin|charlotte|glace|sorbet|meringue|pavlova|brioche|beignet|riz au lait/, [
+  ["dessert", /gateau|tarte sucree|cake|creme brulee|creme caramel|flan|clafoutis|crepe|gaufre|tiramisu|panna cotta|mousse|madeleine|financier|cookie|muffin|charlotte|glace|sorbet|meringue|pavlova|brioche|beignet|riz au lait|buche|entremets|biscuit|sable|macaron|eclair|chou a la creme|profiterole|millefeuille|mille feuille|paris brest|fraisier|framboisier|bavarois|baba|savarin|kouign|far breton|galette des rois|frangipane|cheesecake|brownie|fondant|moelleux|creme dessert|creme anglaise|ile flottante|compote|crumble|dessert|bonbon|truffe|nougat|pain d epice|biscotti|cannele/, [
     ["Blanc liquoreux", "Sauternes, Monbazillac ou Loupiac", "accord classique des desserts à la crème et à la vanille"],
     ["Effervescent", "Clairette de Die, crémant", "plus léger, pour finir le repas en fraîcheur"]], null],
   ["fruits-de-mer", /moule|huitre|crevette|langoustine|homard|crabe|saint-jacques|st-jacques|coquille|calamar|encornet|seiche|poulpe|bulot|palourde/, [
@@ -4858,7 +4908,11 @@ function openPairing(recipe) {
   if (pairingCache.has(key)) { draw(pairingCache.get(key), `Conseils de l'${LOCAL_AI}`); return; }
   body.replaceChildren(h("div", { class: "pair-wait" }, h("span", { class: "spinner", "aria-hidden": "true" }), `L'${LOCAL_AI} prépare ses conseils…`));
   ZBC.localPairing(recipe, dishProfile(recipe, rules)).then((ai) => {
-    const p = { wines: ai.wines.slice(0, 3), noAlcohol: ai.noAlcohol || rules.noAlcohol, sides: ai.hasSide ? [] : (ai.sides || []).slice(0, 4) };
+    // réponses vides ou « null » de l'IA : écartées
+    const real = (x) => typeof x === "string" ? x.trim() && !/^(?:null|undefined|none|aucun|-)$/i.test(x.trim()) : !!x;
+    const p = { wines: (ai.wines || []).filter((w) => Array.isArray(w) ? real(w[0]) : real(w)).slice(0, 3), noAlcohol: real(ai.noAlcohol) ? ai.noAlcohol : rules.noAlcohol,
+      sides: ai.hasSide ? [] : (ai.sides || []).filter(real).slice(0, 4) };
+    if (!p.wines.length) p.wines = rules.wines;
     if (rules.isDessert) p.sides = [];
     pairingCache.set(key, p);
     if (dlg.open) draw(p, `Conseils de l'${LOCAL_AI}`);
