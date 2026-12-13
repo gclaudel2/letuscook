@@ -1092,14 +1092,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.64.0"></script>
-<script src="extracteur.js?v=2.64.0"></script>
+<script src="config.js?v=2.64.1"></script>
+<script src="extracteur.js?v=2.64.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.64.0";
+const APP_VERSION = "2.64.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3015,6 +3015,9 @@ const noteIsTitle = (l) => {
   return t.length >= 2 && t.length <= 70 && !NOTE_QTY.test(t) && !NOTE_ING_HEAD.test(t) && !NOTE_META.test(t)
     && !NOTE_URL.test(t) && !NOTE_PHOTO.test(t) && t.split(/\s+/).length <= 10 && !/[.!?]$/.test(t);
 };
+// sous-partie d'une recette (« Ragu », « Béchamel rapide », « Montage »…) : pas le début d'une nouvelle recette
+const NOTE_SUB = /^(?:rag[uù]|sauce|b[ée]chamel\w*|p[aâ]tes?|montage|cuisson|pr[ée]paration|dressage|finition|garniture|farce|marinade|vinaigrette|assemblage|recette|base|appareil|d[ée]cor|gla[cç]age|cr[èe]me|ingr[ée]dients?|[ée]tapes?(?:\s*\d+)?|astuces?|conseils?|notes?)(?:\s+(?:rapide|maison|du\s+\S+|de\s+la\s+\S+|des\s+\S+|pour\s+\S+))?\s*[:：]?$/i;
+const NOTE_NOT_TITLE = /^(?:et|puis|on|ou|avec|dans|sur|si|quand|ensuite|enfin|mais|donc|au|aux)\b/i;
 const noteTitleClean = (l) => String(l || "").trim().replace(/^#+\s*/, "").replace(/[:：]\s*$/, "").replace(/\s*\(.*?(pers|parts).*?\)\s*$/i, "").trim();
 
 /** Bloc de texte (sans photo) → recettes. */
@@ -3025,27 +3028,21 @@ function noteSplitText(lines) {
     while (buf.length && !buf[0].trim()) buf.shift();
     while (buf.length && !buf[buf.length - 1].trim()) buf.pop();
     if (!buf.length) return;
-    // débuts de recette : le titre au-dessus de « Ingrédients » (en remontant les lignes « Pour 4 personnes », « Cuisson »…)
+    // débuts de recette : un paragraphe qui commence par un titre (« Tarama », « Pâte patates »…),
+    // sauf les sous-parties d'une recette (« Ragu », « Béchamel », « Montage ») et les phrases
     let starts = [];
     buf.forEach((l, i) => {
-      if (!NOTE_ING_HEAD.test(l)) return;
+      if (!l.trim() || (i > 0 && buf[i - 1].trim())) return;              // pas un début de paragraphe
+      const t = l.trim();
+      if (noteIsTitle(t) && !NOTE_SUB.test(t) && !NOTE_NOT_TITLE.test(t)) starts.push(i);
+    });
+    // « Ingrédients » sans titre au-dessus (ou titre collé au texte précédent) : la ligne du dessus est le titre
+    buf.forEach((l, i) => {
+      if (!NOTE_ING_HEAD.test(l) || starts.some((st) => st <= i && !buf.slice(st, i).some((x, k) => k > 0 && !x.trim()))) return;
       let t = i - 1, hops = 0;
       while (t >= 0 && hops < 5 && (!buf[t].trim() || NOTE_META.test(buf[t]))) { t--; hops++; }
-      starts.push(t >= 0 && noteIsTitle(buf[t]) ? t : Math.max(0, i - hops));
+      if (t >= 0 && noteIsTitle(buf[t]) && !NOTE_SUB.test(buf[t].trim())) starts.push(t);
     });
-    {
-      // aussi sans « Ingrédients » : un paragraphe qui commence par un titre et est suivi de lignes de quantités
-      const paras = [];
-      buf.forEach((l, i) => { if (l.trim() && (i === 0 || !buf[i - 1].trim())) paras.push(i); });
-      paras.forEach((p, k) => {
-        const end = k + 1 < paras.length ? paras[k + 1] : buf.length;
-        const next = k + 2 < paras.length ? paras[k + 2] : buf.length;
-        const own = buf.slice(p + 1, end), after = buf.slice(end, next);
-        if (noteIsTitle(buf[p]) && (noteQtyCount(own) >= 2 || (own.filter((x) => x.trim()).length === 0 && noteQtyCount(after) >= 2))) starts.push(p);
-        // un titre seul (sans recette dessous) entre deux recettes : bloc à part (souvent le titre d'une photo qui suit)
-        else if (noteIsTitle(buf[p]) && own.filter((x) => x.trim()).length === 0 && p > 0) starts.push(p);
-      });
-    }
     starts = [...new Set(starts)].sort((a, b) => a - b);
     if (!starts.length || starts[0] > 0) starts.unshift(0);
     starts.forEach((s, k) => {
@@ -3055,7 +3052,7 @@ function noteSplitText(lines) {
       const first = part.find((x) => x.trim()) || "";
       const qty = noteQtyCount(part);
       const words = text.split(/\s+/).length;
-      items.push({ kind: "texte", text, title: noteIsTitle(first) ? noteTitleClean(first) : "", short: qty === 0 && words < 12, qty });
+      items.push({ kind: "texte", text, title: noteIsTitle(first) && !NOTE_SUB.test(first.trim()) ? noteTitleClean(first) : "", short: qty === 0 && words < 12, qty, files: [] });
     });
     buf = [];
   };
@@ -3079,7 +3076,10 @@ function noteSplitText(lines) {
 
 /** Texte de la note (+ photos) → liste de recettes à créer. */
 function splitNote(text, files = []) {
-  const lines = String(text || "").replace(/\r/g, "").replace(/ /g, " ").replace(/￼/g, "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  let src = String(text || "").normalize("NFC");
+  // texte simple de Notes : chaque photo y est marquée par le caractère ￼ (dans l'ordre)
+  if (!/\[\[photo:\d+\]\]/.test(src) && src.includes("\uFFFC")) { let k = 0; src = src.replace(/\uFFFC/g, () => `\n[[photo:${++k}]]\n`); }
+  const lines = src.replace(/\r/g, "").replace(/\u00a0/g, " ").replace(/\uFFFC/g, "").split("\n").map((l) => l.replace(/\s+$/, ""));
   const items = [], used = new Set();
   let zone = [];
   const flushZone = () => { items.push(...noteSplitText(zone)); zone = []; };
@@ -3091,13 +3091,24 @@ function splitNote(text, files = []) {
     if (f && !used.has(f)) { used.add(f); items.push({ kind: "photo", files: [f], title: "" }); }
   }
   flushZone();
-  files.forEach((f) => { if (!used.has(f)) items.push({ kind: "photo", files: [f], title: "" }); });
-  // petit texte seul (un titre) juste avant une photo : c'est le titre de la photo ; sinon, trop court pour une recette
+  files.forEach((f) => { if (!used.has(f)) items.push({ kind: "photo", files: [f], title: "", loose: true }); });
   const out = [];
   items.forEach((it, i) => {
-    const nx = items[i + 1];
+    const prev = out[out.length - 1], nx = items[i + 1];
+    // titre seul juste avant une photo ou un lien : c'est leur titre
     if (it.kind === "texte" && it.short) {
-      if (nx && nx.kind === "photo" && !nx.title) nx.title = it.title || noteTitleClean(it.text).slice(0, 70);
+      if (nx && !nx.title) nx.title = it.title || noteTitleClean(it.text).slice(0, 70);
+      return;
+    }
+    // photo sans titre juste après une autre photo : la suite de la même recette (décochable)
+    if (it.kind === "photo" && !it.title && !it.loose && prev && prev.kind === "photo" && items[i - 1] === prev) { it.join = true; out.push(it); return; }
+    // photo sans titre juste après un texte de recette : elle va avec ce texte
+    if (it.kind === "photo" && !it.title && !it.loose && prev && prev.kind === "texte" && items[i - 1] === prev && prev.files.length < MAX_PAGES) { prev.files.push(...it.files); return; }
+    // lien sans titre juste après un texte de recette : c'est sa source
+    if (it.kind === "lien" && !it.title && prev && prev.kind === "texte" && !prev.sourceUrl && items[i - 1] === prev) { prev.sourceUrl = it.url; return; }
+    // texte sans titre juste après un lien : la recette du lien, recopiée dans la note
+    if (it.kind === "texte" && !it.title && prev && prev.kind === "lien" && items[i - 1] === prev) {
+      out[out.length - 1] = { ...it, title: prev.title, sourceUrl: prev.url };
       return;
     }
     out.push(it);
@@ -3163,26 +3174,29 @@ function openNoteImport(text, files) {
     const on = h("input", { type: "checkbox", checked: true, "aria-label": "Créer cette fiche" });
     const name = h("input", { class: "input", type: "text", value: it.title || "", maxlength: "120",
       placeholder: it.kind === "photo" ? "Titre lu sur la photo" : it.kind === "lien" ? "Titre lu sur le site" : "Titre de la recette" });
-    const join = i > 0 && it.kind === "photo" && items[i - 1].kind === "photo" ? h("input", { type: "checkbox" }) : null;
+    const join = i > 0 && it.kind === "photo" && items[i - 1].kind === "photo" ? h("input", { type: "checkbox", checked: !!it.join }) : null;
     const thumb = it.kind === "photo" ? h("img", { class: "note-thumb", src: URL.createObjectURL(it.files[0]), alt: "" }) : null;
     const what = it.kind === "photo" ? "Photo" : it.kind === "lien" ? (() => { try { return `Lien : ${new URL(it.url).hostname.replace(/^www\./, "")}`; } catch { return "Lien"; } })()
       : `Texte · ${it.qty} ingrédient${it.qty > 1 ? "s" : ""} repéré${it.qty > 1 ? "s" : ""}`;
-    const preview = it.kind === "texte" ? h("p", { class: "note-snip" }, normSpaceUI(it.text).slice(0, 110) + (it.text.length > 110 ? "…" : "")) : null;
+    const preview = it.kind === "texte" ? h("p", { class: "note-snip" }, normSpaceUI(it.text).slice(0, 110) + (it.text.length > 110 ? "…" : "")
+      + (it.files?.length ? ` · + ${it.files.length} photo${it.files.length > 1 ? "s" : ""}` : "") + (it.sourceUrl ? " · + lien" : "")) : null;
     const el = h("li", { class: "note-item" },
       h("label", { class: "note-check" }, on),
       thumb,
       h("div", { class: "note-body" }, h("small", { class: "note-kind" }, what), name, preview,
         join && h("label", { class: "note-join" }, join, " Suite de la photo précédente (même recette)")));
     on.addEventListener("change", () => { el.classList.toggle("off", !on.checked); count(); });
-    if (join) join.addEventListener("change", () => { on.checked = !join.checked; on.disabled = join.checked; name.disabled = join.checked; el.classList.toggle("joined", join.checked); count(); });
+    const syncJoin = () => { on.checked = !join.checked; on.disabled = join.checked; name.disabled = join.checked; el.classList.toggle("joined", join.checked); };
+    if (join) { join.addEventListener("change", () => { syncJoin(); count(); }); if (join.checked) syncJoin(); }
     return { it, on, name, join, el };
   });
   const books = Books.list();
   const bookSel = books.length > 1 ? h("select", { class: "input" }, books.map((b) => h("option", { value: b.id, selected: b.id === Books.current() }, b.name))) : null;
   const go1 = h("button", { type: "button", class: "btn primary", style: "width:100%" });
   const count = () => { const n = rows.filter((r) => r.on.checked).length; go1.textContent = n ? `Créer ${n} fiche${n > 1 ? "s" : ""}` : "Aucune fiche cochée"; go1.disabled = !n; };
+  const nRec = items.filter((x) => !x.join).length;
   const dlg = h("dialog", { class: "share-dlg note-dlg", "aria-labelledby": "note-title" },
-    h("h2", { id: "note-title", tabindex: "-1" }, `${items.length} recette${items.length > 1 ? "s" : ""} trouvée${items.length > 1 ? "s" : ""}`),
+    h("h2", { id: "note-title", tabindex: "-1" }, `${nRec} recette${nRec > 1 ? "s" : ""} trouvée${nRec > 1 ? "s" : ""}`),
     h("p", { class: "x" }, "Décochez ce qui n'est pas une recette. Le titre peut rester vide : il sera lu dans la recette."),
     h("ul", { class: "note-list" }, rows.map((r) => r.el)),
     bookSel && h("div", { class: "group" }, h("label", { class: "field-label" }, "Enregistrer dans"), bookSel),
@@ -3231,7 +3245,10 @@ async function importNoteRecipes(jobs, bookId) {
     try {
       if (j.kind === "lien") recipe = (await ZBC.extractRecipe(j.url, () => {}, { ai: mode })).recipe;
       else if (j.kind === "photo") recipe = (await photosToRecipe(j.files, mode)).recipe;
-      else recipe = (await textToRecipe(j.text, mode)).recipe;
+      else if (j.files.length && (j.qty || 0) < 2) { // texte court + photo : la recette est sur la photo, le texte va dans « Mes notes »
+        recipe = (await photosToRecipe(j.files, mode)).recipe;
+        recipe.my = { text: j.text.split("\n").slice(1).join("\n").trim() || j.text, cooked: [] };
+      } else recipe = (await textToRecipe(j.text, mode)).recipe;
     } catch (err) { console.warn("note", err); }
     if (!recipe || (!recipe.ingredients?.length && !recipe.steps?.length)) {
       full = false;
@@ -3241,7 +3258,7 @@ async function importNoteRecipes(jobs, bookId) {
         ...(j.kind === "lien" ? { sourceUrl: j.url, siteName: (() => { try { return new URL(j.url).hostname.replace(/^www\./, ""); } catch { return "Lien"; } })() } : {}),
       };
     }
-    if (j.kind === "photo") {
+    if (j.files?.length) {
       try {
         recipe.photos = await photosOf(j.files);
         recipe.image = (await photoThumb(j.files[0])) || recipe.photos[0];
@@ -3249,6 +3266,7 @@ async function importNoteRecipes(jobs, bookId) {
       } catch { /* photo non gardée */ }
     }
     if (j.title) recipe.title = j.title;
+    if (j.sourceUrl && !recipe.sourceUrl) recipe.sourceUrl = j.sourceUrl;
     if (!recipe.title || recipe.title === "Recette sans titre") recipe.title = j.kind === "photo" ? "Recette en photo" : j.kind === "lien" ? `Recette de ${recipe.siteName || "lien"}` : "Recette de ma note";
     if (recipe.siteName === "Texte" || recipe.siteName === "Photo" || !recipe.siteName) recipe.siteName = "Note";
     recipe.extractedAt = recipe.extractedAt || new Date().toISOString();

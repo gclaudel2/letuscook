@@ -1116,7 +1116,7 @@
 
   function recipeFromText(raw, opts = {}) {
     // 1. Lignes nettoyées (lignes vides = fin de paragraphe), mots coupés recollés
-    const src = String(raw || "").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl")
+    const src = String(raw || "").normalize("NFC").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl")
       // puces « ● » au fil du texte, souvent lues « e », « © », « o » : une nouvelle ligne à puce (« e Sortir le beurre »)
       .replace(/(^|\n|[.!:;]\s*|\s)[e©®•●▪◦·o&@]\s+(?=[A-ZÀ-Ý][a-zà-ÿ])/g, (m, before) => (/[.!:;]/.test(before) ? before.trimEnd() : before.trim() ? before : before) + "\n• ")
       .split("\n");
@@ -1126,6 +1126,8 @@
       if (!line) { L.push({ blank: true }); continue; }
       const bullet = OCR_BULLET.test(line);
       line = line.replace(OCR_BULLET, "").trim();
+      // rubrique numérotée : « 1) Ingrédients », « 2) Préparation »
+      line = line.replace(/^(?:\d{1,2}|[A-Za-z])\s*[).]\s+(?=(?:les?\s+|la\s+)?(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|r[ée]alisation|instructions|recette)(?![a-zà-ÿ]))/i, "");
       if (!/[a-zà-ÿ0-9½¼¾]/i.test(line)) continue; // bruit (traits, points…)
       const prev = L[L.length - 1];
       if (prev && !prev.blank && /[a-zà-ÿ]-$/i.test(prev.text) && /^[a-zà-ÿ]/.test(line)) { prev.text = prev.text.slice(0, -1) + line; continue; }
@@ -1138,7 +1140,7 @@
     const fullText = normSpace(lines.map((l) => l.text).join(" "));
 
     const isIngLine = (t) => hasQty(t) && t.length <= 90 && !(/[.!?]\s+[A-ZÀ-Ý]/.test(t)) && !IMPERATIVE.test(t.replace(/^\S+\s+\S+/, ""));
-    const isTimeLine = (t) => /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^(?:march[ée]\s+)?pour\s+\d+(?:\s*(?:à|-|–)\s*\d+)?\s*(?:personnes?|pers|parts?|portions?)/i.test(t)
+    const isTimeLine = (t) => /^\d+(?:\s*(?:à|-|–)\s*\d+)?\s*(?:personnes?|pers\.?|parts?|portions?)\b/i.test(t) || /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^(?:march[ée]\s+)?pour\s+\d+(?:\s*(?:à|-|–)\s*\d+)?\s*(?:personnes?|pers|parts?|portions?)/i.test(t)
       || (t.length <= 80 && /\b(?:cuisson|repos|pr[ée]paration|attente|marinade)\s*:\s*\d/i.test(t))
       || /^(?:r[ée]alisation|difficult[ée]|niveau|co[uû]t|budget)\s*:\s*(?:tr[èe]s\s+)?(?:facile|simple|moyen\w*|difficile|[ée]lev[ée]|bon march[ée]|abordable|cher|\S+\s*\.?$)/i.test(t)
       || /^(?:proportions?|quantit[ée]s?)\s+pour\s+\d/i.test(t);
@@ -1146,6 +1148,9 @@
     const UTENSIL_LINE = /^\d+\s+(?:couteaux?|saladiers?|rouleaux?|assiettes?|sauci[èe]res?|moules?|casseroles?|po[êe]les?|plats?)\b/i;
     const isStepStartLoose = (t) => VERB_START.test(t) && t.split(" ").length >= 3 || IMPERATIVE.test(t.split(" ")[0]);
     const isStepStart = (t) => (VERB_START.test(t) && t.split(" ").length >= 3 || IMPERATIVE.test(t.split(" ")[0])) && !hasQty(t.split(",")[0]);
+    // ligne d'ingrédient coupée en deux plutôt qu'un nouvel ingrédient tapé sur sa ligne (photo lue : toujours possible)
+    const looksCut = (prev, t) => !!opts.lines || prev.length >= 34 || /[,(]$|\b(?:de|d'|du|des|et|ou|à|au|aux|en|pour|avec)$/i.test(prev) || /^[(]/.test(t)
+      || /^(?:coup[ée]e?s?|hach[ée]e?s?|[ée]minc[ée]e?s?|r[âa]p[ée]e?s?|fondue?s?|ramolli|taill[ée]e?s?|pel[ée]e?s?|ciselée?s?|en\s)/i.test(t);
     const isSection = (t) => OCR_SECTION.test(t) && !hasQty(t) && !OCR_STEP_HEAD.test(t) && !OCR_ING_HEAD.test(t.replace(/:$/, ""));
 
     // 1 bis. Ingrédients rédigés en une phrase (« 1kg de petits pois…, 10cl d'huile…, poivre, Tabasco… ») : une ligne par ingrédient
@@ -1184,7 +1189,7 @@
     const idx = (re, from = 0) => L.findIndex((l, i) => i >= from && !l.blank && re.test(l.text.replace(/\s*:\s*$/, "")) && !/\d/.test(l.text.replace(/pour\s+\d+.*$/i, "")));
     const iIngHead = L.findIndex((l) => !l.blank && OCR_ING_HEAD.test(l.text));
     let iIng = iIngHead; // les ingrédients commencent juste après
-    const iStep = idx(OCR_STEP_HEAD, iIng >= 0 ? iIng + 1 : 0);
+    let iStep = idx(OCR_STEP_HEAD, iIng >= 0 ? iIng + 1 : 0);
     if (iIng < 0) {
       // pas de titre « Ingrédients » : premier groupe d'au moins 2 lignes avec quantité
       for (let i = 0; i < L.length - 1; i++) {
@@ -1192,6 +1197,8 @@
         const next = L.slice(i + 1).filter((l) => !l.blank).slice(0, 6); // une autre ligne avec quantité tout près
         if (next.some((l) => isIngLine(l.text)) && !UTENSIL_LINE.test(L[i].text)) { iIng = i - 1; break; }
       }
+      // « RECETTE » en tête, avant la liste des ingrédients : les étapes sont plus bas
+      if (iIng >= 0 && iStep >= 0 && iStep <= iIng) iStep = idx(OCR_STEP_HEAD, iIng + 1);
     }
     const noRefs = (t) => t.replace(/\b(?:p|pp|page)\.?\s*\d+/gi, "").replace(/\(voir[^)]*\)?/gi, ""); // « (voir recette p. 452) »
     const looksLikeStep = (t0) => { const t = noRefs(t0); return !hasQty(t) && (t.length > 45 || /[.!?]\s+\S/.test(t) || (/[.!]$/.test(t) && t.length > 25)); };
@@ -1218,12 +1225,19 @@
         // titre en capitales (« UNE TARTE AUX POMMES SANS COMPOTE ») : pas un ingrédient
         if (t === t.toUpperCase() && /[A-ZÀ-Ý]{3}.*\s.*[A-ZÀ-Ý]{3}/.test(t) && !/\d\s*(?:g|kg|cl|ml|l)\b/i.test(t)) { last = null; continue; }
         if (isSection(t)) { section = t.replace(/\s*:\s*$/, ""); last = null; continue; }
-        if (last && !l.bullet && /^[a-zà-ÿ(]/.test(t) && !hasQty(t) && !isStepStart(t) && t.length <= 60 && !/[.!]$/.test(last.raw) && last.raw.length + t.length < 200) {
+        // petit titre sans « : » au-dessus d'une liste (« Ragu », « Béchamel », « Pâtes ») : sous-partie des ingrédients
+        const nextLines = L.slice(i + 1, endIng).filter((x) => !x.blank).slice(0, 3);
+        if (!hasQty(t) && t.length <= 30 && !/[.!?,;]$/.test(t) && (i === 0 || L[i - 1].blank) && nextLines.length >= 2 && nextLines.filter((x) => isIngLine(x.text)).length >= 2 && !isStepStart(t)) {
+          section = t; last = null; continue;
+        }
+        // une remarque (« Prendre le plat rouge ») au milieu des ingrédients : on la saute
+        if (isStepStart(t) && nextLines.filter((x) => isIngLine(x.text)).length >= 2) { last = null; continue; }
+        if (last && !l.bullet && /^[a-zà-ÿ(]/.test(t) && !hasQty(t) && !isStepStart(t) && t.length <= 60 && !/[.!]$/.test(last.raw) && last.raw.length + t.length < 200 && looksCut(last.raw, t)) {
           last.raw += " " + t; Object.assign(last.ing, parseIngredient(last.raw)); continue;
         }
         if ((l.bullet || i > iIng + 1) && isStepStart(t) || iStep < 0 && (looksLikeStep(t) || OCR_STEP_START.test(t) && !hasQty(t.replace(OCR_STEP_START, "")) && t.length > 30)) { endIng = i; break; }
         const openParen = last && /\([^)]*$/.test(last.raw);
-        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && (openParen || !/,$/.test(last.raw)) && last.raw.length + t.length < (openParen ? 260 : 120)) {
+        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && (openParen || (!/,$/.test(last.raw) && looksCut(last.raw, t))) && last.raw.length + t.length < (openParen ? 260 : 120)) {
           last.raw += " " + t; Object.assign(last.ing, parseIngredient(last.raw)); continue; // suite de la ligne précédente
         }
         const items = !hasQty(t) && t.includes(",") && t.length <= 70 ? splitItems(t)
@@ -1250,6 +1264,12 @@
       if (OCR_STEP_HEAD.test(t.replace(/\s*:\s*$/, ""))) { flush(); newPara = true; continue; } // « Préparation », « LA RECETTE » : nouvelle partie
       if (isTimeLine(t)) continue;
       if (isSection(t) && t.length <= 45) { flush(); stepSection = t.replace(/\s*:\s*$/, ""); newPara = true; continue; }
+      { // petit titre seul en début de paragraphe, suivi d'une phrase : sous-partie (« Béchamel rapide », « Montage »)
+        const nx = L.slice(i + 1).find((x) => !x.blank);
+        if (newPara && t.length <= 30 && t.split(" ").length <= 4 && !/[.!?,;:]$/.test(t) && !hasQty(t) && !isStepStart(t) && !OCR_STEP_START.test(t) && nx && nx.text.length > 40 && !L[i + 1]?.blank) {
+          flush(); stepSection = t; newPara = true; continue;
+        }
+      }
       const numbered = OCR_STEP_START.test(t) && !isIngLine(t.replace(OCR_STEP_START, ""));
       const prevEnded = cur && /[.!]$/.test(cur.text);
       if (numbered || l.bullet) markedSteps++;
