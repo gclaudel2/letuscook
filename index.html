@@ -1232,14 +1232,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.74.1"></script>
-<script src="extracteur.js?v=2.74.1"></script>
+<script src="config.js?v=2.74.2"></script>
+<script src="extracteur.js?v=2.74.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.74.1";
+const APP_VERSION = "2.74.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4630,6 +4630,24 @@ function rememberSearch(q) {
 // Vignette pour l'historique : adresse web, ou petite photo intégrée (recette prise en photo) si elle est légère
 const smallImage = (u) => safeHttpUrl(u) || (typeof u === "string" && u.length <= 80000 ? safeImageUrl(u) : null) || "";
 
+/** Image (adresse ou data:) → petite vignette JPEG de 200 px au plus (≈ 10 Ko), ou "" si impossible. */
+function tinyThumb(src, side = 200) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.7));
+      } catch { resolve(""); }
+    };
+    img.onerror = () => resolve("");
+    img.src = src;
+  });
+}
+
 /** Photos des « dernières recettes vues » (recettes lues en photo) : base IndexedDB à part, clé = celle de la vue. */
 const RecentPhotos = {
   _db: null,
@@ -4658,13 +4676,27 @@ function rememberView(recipe, saved) {
   // sans la photo prise avec le téléphone, trop lourde pour la mémoire du navigateur
   let copy = { ...recipe };
   delete copy.my; delete copy.photos;
-  if (typeof copy.image === "string" && copy.image.startsWith("data:") && copy.image.length > 80000) delete copy.image;
+  const bigImage = typeof copy.image === "string" && copy.image.startsWith("data:") && copy.image.length > 20000;
+  if (bigImage) delete copy.image; // gardée en entier avec les pages (base IndexedDB), pas dans la petite mémoire
   if (JSON.stringify(copy).length > 200000) copy = undefined;
   const entry = {
-    key, title: recipe.title, site: recipe.siteName || "", image: smallImage(recipe.image),
+    key, title: recipe.title, site: recipe.siteName || "", image: bigImage ? "" : smallImage(recipe.image),
     savedId: saved ? recipe.id : undefined, at: Date.now(), recipe: copy,
   };
-  if (Array.isArray(recipe.photos) && recipe.photos.length) { entry.photos = recipe.photos.length; RecentPhotos.put(key, recipe.photos); }
+  const pages = Array.isArray(recipe.photos) ? recipe.photos : [];
+  if (pages.length || bigImage) {
+    entry.photos = pages.length; entry.stored = true;
+    RecentPhotos.put(key, { photos: pages, image: bigImage ? recipe.image : "" });
+  }
+  // grande photo : petite vignette (≈ 200 px) pour la liste des recettes récentes
+  if (bigImage) tinyThumb(recipe.image).then((t) => {
+    if (!t) return;
+    const list = store.get(RECENT_VIEWS, []);
+    const it = list.find((x) => x.key === key);
+    if (!it) return;
+    it.image = t; store.set(RECENT_VIEWS, list);
+    if ((location.hash || "#/") === "#/") renderHome();
+  });
   const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key);
   const next = [entry, ...list].slice(0, 5);
   store.set(RECENT_VIEWS, next);
@@ -4681,7 +4713,13 @@ async function openRecentView(v) {
     if (v.recipe && Array.isArray(v.recipe.steps)) {
       const copy = { ...v.recipe };
       if (v.savedId && copy.id === v.savedId) delete copy.id; // supprimée du carnet : on la rouvre en aperçu
-      if (v.photos) { const ph = await RecentPhotos.get(v.key); if (Array.isArray(ph) && ph.length) copy.photos = ph; } // relire, ajouter une page
+      if (v.photos || v.stored) { // photo de la fiche et pages, gardées à part : relire, ajouter une page, zoom
+        const got = await RecentPhotos.get(v.key);
+        const pages = Array.isArray(got) ? got : got?.photos || [];
+        if (pages.length) copy.photos = pages;
+        if (!Array.isArray(got) && got?.image) copy.image = got.image;
+        if (!copy.image && pages.length) copy.image = pages[0];
+      }
       state.preview = copy;
       state.previewWarnings = [];
       store.del("zbc.progress.apercu");
