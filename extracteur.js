@@ -787,7 +787,7 @@
       image: meta.image,
       sourceUrl, siteName: meta.siteName,
       servings: serv ? Number(serv[1]) : null,
-      yieldText: serv ? normSpace(serv[0]) : undefined,
+      yieldText: serv ? normSpace(serv[0]).replace(/^(?:proportions?|quantit[ée]s?)\s+/i, "").replace(/^pour\s+/i, "").toLowerCase() : undefined,
       prepTimeMin, cookTimeMin,
       totalTimeMin: totalOf(prepTimeMin, cookTimeMin, null),
       ingredients,
@@ -868,6 +868,49 @@
     });
   }
 
+  /*
+   * Lignes lues par Tesseract → lignes propres : on retire les mots hors de la colonne de texte (annotations dans
+   * la marge, bord de la page voisine) et, en bout de ligne, les mots peu sûrs ou les signes isolés.
+   */
+  function cleanOcrLines(rawLines, width) {
+    // traits de la mise en page collés aux mots (« _PROPORTIONS », « poivre._ ») : retirés
+    const tidy = (t) => String(t || "").replace(/^[_~—–]+|[_~—–]+$/g, "");
+    const words = rawLines.flatMap((l) => l.words || []);
+    const good = words.filter((w) => w.confidence >= 85 && tidy(w.text).replace(/[^a-zà-ÿ0-9]/gi, "").length >= 3);
+    if (good.length < 8) return rawLines.map((l) => ({ text: normSpace(l.text || ""), h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0 })).filter((l) => l.text);
+    const pct = (arr, p) => { const v = [...arr].sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.max(0, Math.round((v.length - 1) * p)))]; };
+    const tol = width * 0.02;
+    const left = pct(good.map((w) => w.bbox.x0), 0.03) - tol;   // colonne de texte : là où sont les mots sûrs
+    const right = pct(good.map((w) => w.bbox.x1), 0.97) + tol;
+    const outside = (w) => { const c = (w.bbox.x0 + w.bbox.x1) / 2; return c < left || c > right; };
+    const letters = (t) => (t.match(/[a-zà-ÿ0-9]/gi) || []).length;
+    const odd = (t) => /[^a-zà-ÿ0-9\s,.'’()%/°:;!?«»"½¼¾-]/i.test(t);   // { } > < @ # | = $ € * &…
+    const numeric = (t) => /^\d+(?:[.,]\d+)?[,.]?$/.test(t);
+    const junk = (w) => {
+      const t = tidy(w.text), c = w.confidence;
+      if (!t) return true;
+      if (outside(w)) return c < 95;                                        // annotation dans la marge
+      if (!letters(t)) return c < 90;                                       // signe isolé (|, #, =…)
+      if (odd(t)) return c < 85;                                            // fragment avec des signes bizarres
+      if (numeric(t)) return c < 40;
+      if (c < 45) return letters(t) <= 3 || (c < 25 && letters(t) < 5);    // mot très peu sûr
+      return c < 70 && (letters(t) <= 2 || letters(t) / t.length < 0.6);   // fragment douteux
+    };
+    const out = [];
+    for (const l of rawLines) {
+      let ws = (l.words || []).filter((w) => tidy(w.text));
+      while (ws.length && junk(ws[0])) ws.shift();
+      while (ws.length && junk(ws[ws.length - 1])) ws.pop();
+      ws = ws.filter((w) => !outside(w) || w.confidence >= 95);   // annotation collée au texte
+      if (!ws.length) continue;
+      const avg = ws.reduce((x, w) => x + w.confidence, 0) / ws.length;
+      const text = normSpace(ws.map((w) => tidy(w.text)).join(" "));
+      if (avg < 50 || !/[a-zà-ÿ0-9]{2}/i.test(text)) continue;
+      out.push({ text, h: Math.max(...ws.map((w) => w.bbox.y1)) - Math.min(...ws.map((w) => w.bbox.y0)) });
+    }
+    return out;
+  }
+
   /** Lit le texte d'une ou plusieurs photos (dans l'ordre). → { text, lines: [{ text, h, photo }] } */
   async function readPhotos(files, onProgress = () => {}) {
     const t0 = performance.now();
@@ -890,8 +933,9 @@
         log(list.length > 1 ? `Lecture de la photo ${i + 1}/${list.length} (10 à 20 s)…` : "Lecture de la photo (10 à 20 s)…", "run");
         const canvas = await prepareImage(list[i]);
         const { data } = await worker.recognize(canvas);
-        texts.push(data.text || "");
-        (data.lines || []).forEach((l) => lines.push({ text: l.text || "", h: l.bbox ? l.bbox.y1 - l.bbox.y0 : 0, photo: i }));
+        const clean = cleanOcrLines(data.lines || [], canvas.width);
+        texts.push(clean.length ? clean.map((l) => l.text).join("\n") : data.text || "");
+        clean.forEach((l) => lines.push({ text: l.text, h: l.h, photo: i }));
       }
     } finally {
       try { await worker.terminate(); } catch { /* */ }
@@ -981,7 +1025,10 @@
 
   function recipeFromText(raw, opts = {}) {
     // 1. Lignes nettoyées (lignes vides = fin de paragraphe), mots coupés recollés
-    const src = String(raw || "").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl").split("\n");
+    const src = String(raw || "").replace(/\r/g, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl")
+      // puces « ● » au fil du texte, souvent lues « e », « © », « o » : une nouvelle ligne à puce (« e Sortir le beurre »)
+      .replace(/(^|\n|[.!:;]\s*|\s)[e©®•●▪◦·o]\s+(?=[A-ZÀ-Ý][a-zà-ÿ])/g, (m, before) => (/[.!:;]/.test(before) ? before.trimEnd() : before.trim() ? before : before) + "\n• ")
+      .split("\n");
     const L = [];
     for (let i = 0; i < src.length; i++) {
       let line = src[i].replace(/\s+/g, " ").trim();
@@ -998,7 +1045,12 @@
     const fullText = normSpace(lines.map((l) => l.text).join(" "));
 
     const isIngLine = (t) => hasQty(t) && t.length <= 90 && !(/[.!?]\s+[A-ZÀ-Ý]/.test(t)) && !IMPERATIVE.test(t.replace(/^\S+\s+\S+/, ""));
-    const isTimeLine = (t) => /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^pour\s+\d+\s*(?:personnes?|pers|parts?|portions?)/i.test(t);
+    const isTimeLine = (t) => /^(?:temps\s+de\s+)?(?:pr[ée]paration|cuisson|repos|total)\s*:?\s*\d/i.test(t) || /^pour\s+\d+\s*(?:personnes?|pers|parts?|portions?)/i.test(t)
+      || (t.length <= 80 && /\b(?:cuisson|repos|pr[ée]paration|attente|marinade)\s*:\s*\d/i.test(t))
+      || /^(?:r[ée]alisation|difficult[ée]|niveau|co[uû]t|budget)\s*:\s*(?:tr[èe]s\s+)?(?:facile|simple|moyen\w*|difficile|[ée]lev[ée]|bon march[ée]|abordable|cher|\S+\s*\.?$)/i.test(t)
+      || /^(?:proportions?|quantit[ée]s?)\s+pour\s+\d/i.test(t);
+    const VERB_START = /^(?:faire|mettre|laisser|prendre|battre|cuire|fondre|remettre|r[ée]duire|[a-zàâçéèêëîïôûùüÿœ]{3,}(?:er|ir|ez))\b/i;
+    const isStepStart = (t) => (VERB_START.test(t) && t.split(" ").length >= 3 || IMPERATIVE.test(t.split(" ")[0])) && !hasQty(t.split(",")[0]);
     const isSection = (t) => OCR_SECTION.test(t) && !hasQty(t) && !OCR_STEP_HEAD.test(t) && !OCR_ING_HEAD.test(t.replace(/:$/, ""));
 
     // 2. Repères : rubrique ingrédients, rubrique étapes
@@ -1029,11 +1081,12 @@
         if (OCR_STOP.test(t)) { endIng = i; break; }
         if (isTimeLine(t)) continue;
         if (isSection(t)) { section = t.replace(/\s*:\s*$/, ""); last = null; continue; }
-        if (iStep < 0 && (looksLikeStep(t) || OCR_STEP_START.test(t) && !hasQty(t.replace(OCR_STEP_START, "")) && t.length > 30)) { endIng = i; break; }
-        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && last.raw.length + t.length < 120) {
+        if (iStep < 0 && (looksLikeStep(t) || (l.bullet || i > iIng + 1) && isStepStart(t) || OCR_STEP_START.test(t) && !hasQty(t.replace(OCR_STEP_START, "")) && t.length > 30)) { endIng = i; break; }
+        if (last && !l.bullet && !hasQty(t) && /^[a-zà-ÿ(]/.test(t) && !/,$/.test(last.raw) && last.raw.length + t.length < 120) {
           last.raw += " " + t; Object.assign(last.ing, parseIngredient(last.raw)); continue; // suite de la ligne précédente
         }
-        const items = !hasQty(t) && t.includes(",") && t.length <= 70 ? splitItems(t) : [t];
+        const items = !hasQty(t) && t.includes(",") && t.length <= 70 ? splitItems(t)
+          : t.split(/[,;]\s+(?=\d)/).map((x) => x.replace(/[\s,;.]+$/, "")).filter(Boolean); // « 250 g de beurre, 250 g de farine »
         for (const it of items) {
           const ing = { ...parseIngredient(it), section: section || undefined };
           ingredients.push(ing);
@@ -1088,6 +1141,36 @@
 
     if (!ingredients.length && !steps.length) return null;
 
+    // Mots mal lus dans les ingrédients (« fäfine ») : corrigés d'après les mêmes mots, mieux lus, dans les étapes
+    const plain = (w) => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const dist = (a, b) => {
+      if (Math.abs(a.length - b.length) > 2) return 9;
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      return d[a.length][b.length];
+    };
+    const vocab = new Map();
+    for (const st of steps) for (const w of st.text.match(/[a-zà-ÿœ]{4,}/gi) || []) vocab.set(plain(w), w.toLowerCase());
+    const ocr = !!(opts.lines && opts.lines.length); // seulement pour un texte lu sur une photo
+    if (ocr && vocab.size) for (const ing of ingredients) {
+      const fixed = (ing.raw || "").replace(/[a-zà-ÿœ]{4,}/gi, (w) => {
+        const p = plain(w);
+        const strange = /[äöåøßãõ]/i.test(w);
+        if (!strange && vocab.has(p)) return w;
+        if (!strange && p.length < 6) return w; // mots courts : trop de risque de confondre
+        let best = null, bd = 9;
+        for (const [k, v] of vocab) {
+          if (/(?:ez|ons|ent)$/.test(k)) continue; // jamais vers un verbe conjugué (« poivre » → « poivrez »)
+          const dd = k[0] === p[0] ? dist(p, k) : 9;
+          if (dd < bd) { bd = dd; best = v; }
+        }
+        return best && bd <= (p.length >= 8 ? 2 : 1) ? best : w;
+      });
+      if (fixed !== ing.raw) Object.assign(ing, parseIngredient(fixed), { section: ing.section });
+    }
+
     // 5. Titre : la ligne écrite le plus gros en haut de la 1re photo, sinon la 1re ligne de texte
     const firstMark = [iIngHead >= 0 ? iIngHead : iIng + 1, iStep].filter((i) => i >= 0);
     const headLimit = firstMark.length ? Math.min(...firstMark) : Math.min(L.length, 6);
@@ -1097,10 +1180,18 @@
     const big = (opts.lines || []).filter((x) => x.photo === 0 && x.h > 0).slice(0, 12)
       .map((x) => ({ t: normSpace(x.text).replace(OCR_BULLET, ""), h: x.h }))
       .filter((x) => headTexts.includes(x.t));
-    if (big.length) title = big.reduce((a, b) => (b.h > a.h * 1.15 ? b : a)).t;
+    if (big.length) {
+      const top = big.reduce((a, b) => (b.h > a.h * 1.15 ? b : a));
+      const k = big.indexOf(top);
+      let from = k, to = k; // lignes voisines écrites presque aussi gros : même titre
+      while (from > 0 && big[from - 1].h >= top.h * 0.6) from--;
+      while (to < big.length - 1 && big[to + 1].h >= top.h * 0.6 && big[to + 1].t.length <= 40) to++;
+      title = big.slice(from, to + 1).map((x) => x.t.replace(/[.:]+$/, "")).join(" ");
+    }
 
     // 6. Portions et temps
-    const serv = /pour\s+(\d{1,2})(?:\s*(?:à|-|–)\s*\d{1,2})?\s*(?:personnes?|pers\b|parts?|portions?|gourmands?|convives?)/i.exec(fullText);
+    const serv = /pour\s+(\d{1,2})(?:\s*(?:à|-|–)\s*\d{1,2})?\s*(?:personnes?|pers\b|parts?|portions?|gourmands?|convives?)/i.exec(fullText)
+      || /(?:proportions?|quantit[ée]s?)\s+pour\s+(\d{1,3})\s+[a-zà-ÿ]{3,}/i.exec(fullText);
     const timeAfter = (word) => {
       const m = new RegExp(`${word}\\s*:?\\s*((?:\\d+\\s*(?:h|heures?|min(?:utes?)?|mn)\\s*\\d*\\s*)+)`, "i").exec(fullText);
       return m ? parseDuration(m[1]) : null;
@@ -1108,7 +1199,7 @@
     const prepTimeMin = timeAfter("pr[ée]paration");
     const cookTimeMin = timeAfter("cuisson");
     return {
-      title: title ? (title === title.toUpperCase() && /[A-ZÀ-Ý]{3}/.test(title) ? title.charAt(0) + title.slice(1).toLowerCase() : title).replace(/[.:]+$/, "") : "Recette en photo",
+      title: title ? (t0 => t0.charAt(0).toUpperCase() + t0.slice(1))((title === title.toUpperCase() && /[A-ZÀ-Ý]{3}/.test(title) ? title.charAt(0) + title.slice(1).toLowerCase() : title).replace(/[.:]+$/, "")) : "Recette en photo",
       siteName: "Photo",
       servings: serv ? Number(serv[1]) : null,
       yieldText: serv ? normSpace(serv[0]) : undefined,
