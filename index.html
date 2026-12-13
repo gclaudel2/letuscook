@@ -1074,14 +1074,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.61.2"></script>
-<script src="extracteur.js?v=2.61.2"></script>
+<script src="config.js?v=2.62.0"></script>
+<script src="extracteur.js?v=2.62.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.61.2";
+const APP_VERSION = "2.62.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1313,6 +1313,7 @@ const findBySource = (url) => state.recipes.find((r) => r.sourceUrl === url);
 async function saveRecipe(recipe, bookId = LOCAL_BOOK) {
   const saved = { ...recipe, id: newId(), savedAt: new Date().toISOString(), updatedAt: Date.now() };
   delete saved.book; delete saved.updatedBy;
+  if (typeof PageFiles !== "undefined" && PageFiles.has(recipe)) PageFiles.set(saved, PageFiles.get(recipe)); // photos d'origine suivent la recette
   if (bookId !== LOCAL_BOOK) saved.book = bookId;
   await DB.put(saved);
   state.recipes.unshift(saved);
@@ -2527,7 +2528,7 @@ function renderExtractPanel() {
     ZBC.APP?.docScan && Native && h("button", { class: "btn scan-btn", type: "button", disabled: state.loading, onclick: () => Native.post({ type: "scan" }) },
       icon("zoom"), "Scanner une page"),
     photoInput,
-    h("p", { class: "hint x" }, "Prenez la photo ou choisissez une image enregistrée (capture, photo reçue). Plusieurs images si la recette tient sur 2 pages."));
+    h("p", { class: "hint" }, "Plusieurs pages ? Choisissez-les ensemble, ou ajoutez la suivante avec « Ajouter une page » une fois la recette lue."));
   // Choix de la lecture : vaut pour la photo, le texte et le lien, donc en bas, après les trois
   const modeBox = h("div", { class: "mode-box" + busy(false) },
     h("div", { class: "mode-line" },
@@ -2684,7 +2685,34 @@ function photoJpeg(file, maxSide, quality) {
 const photoThumb = (file) => photoJpeg(file, 640, 0.72);
 /** Photo d'origine en bonne définition (pour la zoomer dans le carnet). */
 const photoFull = (file) => photoJpeg(file, 1600, 0.8);
-const photosOf = async (files) => (await Promise.all([...files].slice(0, 4).map(photoFull))).filter(isDataImg);
+const MAX_PAGES = 6; // recette sur plusieurs pages : jusqu'à 6 photos, lues ensemble
+/** Photos d'origine d'une recette lue pendant cette session (pour relire avec la meilleure netteté). */
+const PageFiles = new WeakMap();
+const photosOf = async (files) => (await Promise.all([...files].slice(0, MAX_PAGES).map(photoFull))).filter(isDataImg);
+
+/** Recette lue sur photo : ajoute la ou les pages suivantes, puis relit toutes les pages ensemble (avec ou sans IA). */
+function addPhotoPages(recipe, saved) {
+  const have = Array.isArray(recipe.photos) ? recipe.photos.length : 0;
+  if (have >= MAX_PAGES) { toast(`${MAX_PAGES} pages au plus par recette.`); return; }
+  const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  input.addEventListener("change", async () => {
+    const files = [...input.files]; input.remove();
+    if (!files.length) return;
+    const pages = await photosOf(files);
+    if (!pages.length) { toast("Cette image n'a pas pu être ouverte."); return; }
+    // photos d'origine encore en mémoire (recette lue juste avant) : plus nettes que les copies gardées
+    const before = PageFiles.get(recipe);
+    recipe.photos = [...(recipe.photos || []), ...pages].slice(0, MAX_PAGES);
+    if (!recipe.image) recipe.image = pages[0];
+    if (saved) await touchRecipe(recipe);
+    const all = before ? [...before, ...files].slice(0, MAX_PAGES) : null;
+    if (all) PageFiles.set(recipe, all);
+    toast(`${recipe.photos.length} pages : relecture de la recette…`);
+    runReanalysis(recipe, saved, ZBC.analysisMode(), { files: all, keepTitle: true });
+  });
+  document.body.append(input);
+  input.click();
+}
 
 /** Photo(s) d'une recette → lecture du texte sur l'iPhone → recette pas à pas (aperçu, puis carnet). */
 
@@ -2746,6 +2774,7 @@ async function runPhotoExtraction(files, forceMode) {
     recipe.photos = photos;
     if (!photos.length) warnings.push("La photo n'a pas pu être gardée avec la recette.");
     const w = finishPhotoRecipe(recipe, warnings);
+    PageFiles.set(recipe, [...files].slice(0, MAX_PAGES));
     Object.assign(state, { preview: recipe, previewWarnings: w, loading: false, loadingPhoto: false, lastPhotos: null });
     store.del("zbc.progress.apercu");
     go("#/apercu");
@@ -4853,17 +4882,19 @@ function reanalyzePhotos(recipe, saved) {
   $("#ra-title", dlg)?.focus?.();
 }
 
-async function runReanalysis(recipe, saved, mode) {
+async function runReanalysis(recipe, saved, mode, opts = {}) {
   if (state.loading) return;
   state.loading = true;
   const ov = progressOverlay("Lecture de la photo…", `Avec : ${ANALYSIS_LABEL[mode]}`);
   try {
-    const files = await Promise.all(recipe.photos.map(async (u, i) => new File([await (await fetch(u)).blob()], `photo-${i + 1}.jpg`, { type: "image/jpeg" })));
+    const files = opts.files || PageFiles.get(recipe)
+      || await Promise.all(recipe.photos.map(async (u, i) => new File([await (await fetch(u)).blob()], `photo-${i + 1}.jpg`, { type: "image/jpeg" })));
     const { recipe: fresh, warnings } = await photosToRecipe(files, mode, () => ov.step());
     finishPhotoRecipe(fresh, warnings);
     if (saved && !recipe.original) recipe.original = JSON.parse(JSON.stringify(editFields(recipe)));
     Object.assign(recipe, {
-      title: fresh.title && !/^(recette|photo)$/i.test(fresh.title) ? fresh.title : recipe.title,
+      title: opts.keepTitle && recipe.title && !/^recette en photo$/i.test(recipe.title) ? recipe.title // page ajoutée : le titre de la 1re page reste
+        : fresh.title && !/^(recette|photo|recette en photo)$/i.test(fresh.title) ? fresh.title : recipe.title,
       ingredients: fresh.ingredients, steps: fresh.steps,
       servings: fresh.servings ?? recipe.servings, prepTimeMin: fresh.prepTimeMin ?? recipe.prepTimeMin,
       cookTimeMin: fresh.cookTimeMin ?? recipe.cookTimeMin, totalTimeMin: fresh.totalTimeMin ?? recipe.totalTimeMin,
@@ -5500,7 +5531,8 @@ function renderRecipe(recipe, { saved }) {
     notesCard(recipe, saved),
     h("div", { class: "edit-links" },
       saved && h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => openRecipeEditor(recipe) }, icon("edit"), "Modifier la recette"),
-      Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => reanalyzePhotos(recipe, saved) }, icon("refresh"), "Relire la photo") : null),
+      Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => addPhotoPages(recipe, saved) }, icon("plus"), "Ajouter une page") : null,
+      Array.isArray(recipe.photos) && recipe.photos.length ? h("button", { type: "button", class: "link-btn edit-recipe", onclick: () => reanalyzePhotos(recipe, saved) }, icon("refresh"), recipe.photos.length > 1 ? "Relire les pages" : "Relire la photo") : null),
     h("div", { class: `recipe-cols${ingCol && stepsCol ? " two" : ""}` }, ingCol, stepsCol),
     footer,
   ].filter(Boolean);

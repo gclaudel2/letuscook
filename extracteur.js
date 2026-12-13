@@ -1039,7 +1039,7 @@
   async function photosToRecipeAI(files, onProgress = () => {}) {
     const t0 = performance.now();
     const log = (message, status = "info") => { try { onProgress(message, status, Math.round(performance.now() - t0)); } catch { /* */ } };
-    const list = [...files].filter(Boolean).slice(0, 4);
+    const list = [...files].filter(Boolean).slice(0, 6); // jusqu'à 6 pages
     if (!list.length) throw new ExtractError("BAD_IMAGE", "Choisissez une photo.");
     log("Préparation de la photo…", "run");
     const images = [];
