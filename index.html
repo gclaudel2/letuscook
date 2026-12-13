@@ -1245,14 +1245,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.74.4"></script>
-<script src="extracteur.js?v=2.74.4"></script>
+<script src="config.js?v=2.74.5"></script>
+<script src="extracteur.js?v=2.74.5"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.74.4";
+const APP_VERSION = "2.74.5";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4711,7 +4711,7 @@ function rememberView(recipe, saved) {
     if ((location.hash || "#/") === "#/") renderHome();
   });
   const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key);
-  const next = [entry, ...list].slice(0, 5);
+  const next = [entry, ...list].slice(0, 10);
   store.set(RECENT_VIEWS, next);
   RecentPhotos.prune(next.map((x) => x.key));
 }
@@ -4755,7 +4755,7 @@ function renderHistory() {
   const more = !!state.search.moreHistory;
   const searches = more ? store.get(RECENT_SEARCHES, []) : [];
   const allViews = store.get(RECENT_VIEWS, []);
-  const views = allViews.slice(0, more ? 5 : 3);
+  const views = allViews.slice(0, more ? 10 : 3);
   const out = [];
   if (searches.length) {
     out.push(h("div", { class: "history-head" }, h("h3", {}, "Recherches récentes"),
@@ -4776,7 +4776,7 @@ function renderHistory() {
             v.savedId && h("span", { class: "badge" }, "Dans le carnet"),
             h("span", {}, formatDate(v.at)))))))));
   }
-  const hidden = (more ? 0 : store.get(RECENT_SEARCHES, []).length) + Math.max(0, Math.min(5, allViews.length) - views.length);
+  const hidden = (more ? 0 : store.get(RECENT_SEARCHES, []).length) + Math.max(0, Math.min(10, allViews.length) - views.length);
   if (hidden || more) {
     out.push(h("button", { type: "button", class: "link-btn see-more", onclick: () => { state.search.moreHistory = !more; renderHome(); } },
       more ? "Voir moins" : "Voir plus (recherches et recettes récentes)"));
