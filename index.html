@@ -737,21 +737,21 @@
   .btn.float-cook.stop { background: var(--surface); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex;
-    padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + var(--safe-bottom));
+    padding: 4px max(8px, env(safe-area-inset-left)) calc(4px + var(--safe-bottom));
     background: color-mix(in srgb, var(--surface) 94%, transparent);
     -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
     border-top: 1px solid var(--line);
   }
   .tabbar[hidden] { display: none; }
-  .tabbar-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; border: 0; background: transparent; color: var(--muted); font: 650 12px/1 var(--rounded); }
+  .tabbar-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0 2px; border: 0; background: transparent; color: var(--muted); font: 650 11px/1 var(--rounded); }
   .tabbar-btn[aria-current="page"] { color: var(--accent); }
-  .tabbar-icon { position: relative; display: grid; place-items: center; width: 52px; height: 30px; border-radius: 999px; }
+  .tabbar-icon { position: relative; display: grid; place-items: center; width: 46px; height: 26px; border-radius: 999px; }
   .tabbar-btn[aria-current="page"] .tabbar-icon { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-  .tabbar-icon svg { width: 23px; height: 23px; }
+  .tabbar-icon svg { width: 21px; height: 21px; }
   .tabbar-count { position: absolute; top: -3px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 750 11px/18px var(--rounded); text-align: center; }
-  body.has-tabbar { padding-bottom: calc(74px + var(--safe-bottom)); }
-  body.has-tabbar .timers { bottom: calc(80px + var(--safe-bottom)); }
-  body.has-tabbar .toast { bottom: calc(86px + var(--safe-bottom) + var(--timers-h, 0px)); }
+  body.has-tabbar { padding-bottom: calc(62px + var(--safe-bottom)); }
+  body.has-tabbar .timers { bottom: calc(68px + var(--safe-bottom)); }
+  body.has-tabbar .toast { bottom: calc(74px + var(--safe-bottom) + var(--timers-h, 0px)); }
   .set-sec { margin-top: 26px; padding-top: 4px; }
   .set-sec:first-of-type { margin-top: 14px; }
   .set-title { margin: 0 0 2px; padding-bottom: 8px; border-bottom: 2px solid var(--accent); font: var(--head-w) 23px/1.2 var(--head); color: var(--accent); }
@@ -901,7 +901,7 @@
   /* Réglages : panneau ouvert au-dessus de la barre du bas, qui reste visible et utilisable */
   #settings.sheet {
     position: fixed; inset: 0 0 auto; z-index: 45; margin: 0 auto;
-    width: min(640px, 100%); max-height: none; height: calc(100dvh - 74px - var(--safe-bottom));
+    width: min(640px, 100%); max-height: none; height: calc(100dvh - 62px - var(--safe-bottom));
     padding-top: calc(18px + env(safe-area-inset-top)); border-radius: 0 0 22px 22px;
     box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
   }
@@ -1073,19 +1073,19 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.59.1"></script>
-<script src="extracteur.js?v=2.59.1"></script>
+<script src="config.js?v=2.59.2"></script>
+<script src="extracteur.js?v=2.59.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.59.1";
+const APP_VERSION = "2.59.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
-/* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Analyser */
+/* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Importer */
 const ANALYSIS_LABEL = { none: "Sans IA", apple: LOCAL_AI, gemini: "Gemini" };
 /* Taille du texte des recettes (réglages, ou bouton « Aa » d'une recette) */
 const TextSize = {
@@ -1172,7 +1172,7 @@ const ICONS = {
   prev: "M15 18l-6-6 6-6",
 };
 /** Icône « Photo d'une recette » : fiche dans un viseur, avec un petit appareil photo. */
-/** Icônes des parties Texte (note et crayon) et Lien (maillons) de l'onglet Analyser, au trait doré */
+/** Icônes des parties Texte (note et crayon) et Lien (maillons) de l'onglet Importer, au trait doré */
 function lineIcon(paths) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 48 48");
@@ -2465,7 +2465,7 @@ function renderTabbar() {
   }, h("span", { class: "tabbar-icon" }, icon(iconName), extra), h("span", { class: "tabbar-label" }, label));
   bar.replaceChildren(
     tab("recherche", "#/", "home", "Accueil"),
-    tab("extraire", "#/lien", "camera", "Analyser"),
+    tab("extraire", "#/lien", "camera", "Importer"),
     tab("chefs", "#/chefs", "cutlery", "Explorer"),
     tab("carnet", "#/carnet", "bookmark", "Carnet", unseen ? h("span", { class: "tabbar-count new", "aria-label": `${unseen} nouvelle(s)` }, String(unseen)) : n ? h("span", { class: "tabbar-count" }, n > 99 ? "99+" : String(n)) : null));
   bar.hidden = false;
@@ -2903,7 +2903,7 @@ function openPastedLink(url) {
 const pastedImageFile = (data) => data && ([...(data.files || [])].find((f) => f.type.startsWith("image/"))
   || [...(data.items || [])].filter((it) => it.kind === "file" && it.type.startsWith("image/")).map((it) => it.getAsFile()).find(Boolean)) || null;
 
-// Photo collée n'importe où sur l'accueil ou l'onglet Analyser (hors champ de saisie)
+// Photo collée n'importe où sur l'accueil ou l'onglet Importer (hors champ de saisie)
 document.addEventListener("paste", (e) => {
   if (e.target.closest?.("input, textarea, [contenteditable]")) return;
   if (!/^(#\/?|#\/lien)?$/.test(location.hash)) return;
@@ -3520,7 +3520,7 @@ const Onboarding = {
     const ic = (n) => h("span", { class: "ob-icon" }, icon(n));
     const slides = [
       [ic("home"), "Bienvenue dans Let Us Cook", "Vos recettes, claires et sans publicité. Voici l'essentiel en 5 étapes. Tout se fait avec la barre en bas de l'écran."],
-      [recipeShotIcon(), "Ajoutez une recette", "Touchez « Analyser » en bas, puis prenez en photo une fiche ou un livre, collez un texte, ou donnez le lien d'un site."],
+      [recipeShotIcon(), "Ajoutez une recette", "Touchez « Importer » en bas, puis prenez en photo une fiche ou un livre, collez un texte, ou donnez le lien d'un site."],
       [clocheIcon(), "Trouvez une idée", "Sur l'« Accueil », cherchez un plat ou un ingrédient. Pas d'idée ? Touchez « Donne-moi faim »."],
       [ic("bookmark"), "Retrouvez-les dans votre carnet", "Le « Carnet » garde vos recettes, même sans réseau. Cherchez, filtrez, partagez-les avec vos proches."],
       [ic("clock"), "Cuisinez pas à pas", "Ouvrez une recette et touchez « Commencer à cuisiner » : une étape à la fois, avec les minuteurs et l'écran qui reste allumé."],
@@ -3664,7 +3664,7 @@ async function openSharedLink(code) {
     history.replaceState(null, "", "#/apercu");
     renderRecipe(state.preview, { saved: false });
     if (navigator.standalone === false && /iPhone|iPad/.test(navigator.userAgent)) {
-      toast("Astuce : pour l'enregistrer dans l'appli de l'écran d'accueil, copiez ce lien et collez-le dans son onglet Analyser.");
+      toast("Astuce : pour l'enregistrer dans l'appli de l'écran d'accueil, copiez ce lien et collez-le dans son onglet Importer.");
     }
   } catch {
     history.replaceState(null, "", "#/");
