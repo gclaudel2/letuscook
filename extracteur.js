@@ -636,9 +636,12 @@
     return linked / total;
   }
 
+  // Fin de l'article : tout ce qui suit n'est plus la recette (suggestions, offres d'emploi, newsletter…)
+  const PAGE_END = /^(?:[àa] voir aussi|[àa] lire aussi|lire aussi|voir aussi|articles? (?:les plus lus|similaires|li[ée]s)|les plus lus|derni[èe]res? (?:offres|actualit|articles|recettes)|offres? d'emploi|newsletter|vid[ée]os?(?:\s*[-–]\s*podcasts?)?|podcasts?|s[ée]lection de la r[ée]daction|commentaires?|vos commentaires|laisser un commentaire|ajouter un commentaire|poser une question|sur le m[êe]me th[èe]me|vous aimerez aussi|recettes similaires|nos autres recettes|partager (?:cet|la) (?:article|recette)|un seul clic pour acc[ée]der)\b/i;
+
   function extractHeuristic(doc, sourceUrl, meta) {
     const d = doc.cloneNode(true);
-    d.querySelectorAll(NOISE + ',[class*="comment" i],[id*="comment" i],[class*="menu" i],[class*="navigation" i]').forEach((el) => el.remove());
+    d.querySelectorAll(NOISE + ',[class*="comment" i],[id*="comment" i],[class*="menu" i],[class*="navigation" i],[class*="paywall" i],[class*="offre" i],[class*="emploi" i],[class*="job" i]').forEach((el) => el.remove());
     const root = d.body;
     if (!root) return null;
 
@@ -649,6 +652,7 @@
     let afterStepHeading = false;
     for (const el of root.querySelectorAll(BLOCKS)) {
       const tag = el.tagName;
+      if (tag !== "DIV" && PAGE_END.test(normSpace(el.textContent).slice(0, 60)) && entries.some((e) => e.kind === "ing" || e.kind === "list")) break; // fin de l'article
       if (tag !== "UL" && tag !== "OL" && el.closest("li")) continue; // contenu d'un élément de liste : traité avec la liste
       if (/^H[1-6]$/.test(tag)) {
         const t = normSpace(el.textContent);
@@ -765,6 +769,10 @@
       const numbered = entries.filter((e) => e.kind !== "heading" && e.kind !== "list" && e.text && /^(?:[ée]tape\s*)?\d{1,2}\s*[.):–-]\s*\S/i.test(e.text));
       if (numbered.length >= 2) steps = numbered.map((e) => ({ text: e.text.replace(STEP_NUMBERING, "").trim() }));
     }
+    // Listes prises hors de toute rubrique « Préparation » alors que des paragraphes y sont rangés : les paragraphes l'emportent
+    const listOutsideSteps = entries.some((e) => e.isSteps && !e.step);
+    const paraUnderHeading = entries.filter((e) => e.step && e.kind !== "heading" && e.kind !== "list" && e.text && e.text.length >= 20).length;
+    if (listOutsideSteps && paraUnderHeading >= 2) steps = [];
     // … sinon paragraphes sous un titre "Préparation"
     if (steps.length < 2) {
       // On s'arrête au premier texte qui n'est plus la recette (crédit du livre en italique, « Découvrez aussi », signature…)
