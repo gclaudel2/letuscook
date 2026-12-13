@@ -407,9 +407,13 @@
   .ed-photo-btns .btn svg { flex: none; }
   .ed-photo-btns .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .text-size-btn span { font: 700 18px/1 var(--rounded); letter-spacing: -0.5px; }
-  .ob-box { width: min(420px, 100%); padding: 28px 24px 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
+  .ob-box { width: min(420px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 28px 24px 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); text-align: center; }
   .ob-box h2 { margin: 14px 0 6px; font: var(--head-w) 28px/1.15 var(--head); }
   .ob-box .po-sub { margin: 0 0 18px; font-size: 17px; line-height: 1.45; }
+  .ob-list { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; gap: 10px; text-align: left; }
+  .ob-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.4; color: var(--muted); }
+  .ob-li-ic { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .ob-li-ic svg { width: 17px; height: 17px; }
   .ob-art { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
   .ob-art .shot-icon, .ob-art .ob-icon svg { width: 58px; height: 58px; }
   .ob-dots { display: flex; justify-content: center; gap: 8px; margin: 0 0 18px; }
@@ -1170,14 +1174,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.70.1"></script>
-<script src="extracteur.js?v=2.70.1"></script>
+<script src="config.js?v=2.70.2"></script>
+<script src="extracteur.js?v=2.70.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.70.1";
+const APP_VERSION = "2.70.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4251,6 +4255,17 @@ const Onboarding = {
       [clocheIcon(), "Trouvez une idée", "Sur l'« Accueil », cherchez un plat ou un ingrédient. Pas d'idée ? Touchez « Donne-moi faim »."],
       [ic("bookmark"), "Retrouvez-les dans votre carnet", "Le « Carnet » garde vos recettes, même sans réseau. Cherchez, filtrez, partagez-les avec vos proches."],
       [ic("clock"), "Cuisinez pas à pas", "Ouvrez une recette et touchez « Commencer à cuisiner » : une étape à la fois, avec les minuteurs et l'écran qui reste allumé."],
+      [ic("hand"), "Passez d'une étape à l'autre", [
+        [icon("next"), "Les flèches en bas de l'écran, ou touchez directement une étape."],
+        [icon("hand"), "Bouton main : passez la main devant le téléphone, de gauche à droite pour avancer, de droite à gauche pour revenir."],
+        [icon("mic"), "Bouton micro : dites «\u00a0suivant\u00a0», «\u00a0précédent\u00a0», «\u00a0répète\u00a0», «\u00a0étape\u00a03\u00a0» ou «\u00a0minuteur\u00a0»."],
+        [icon("volume"), "Bouton haut-parleur : chaque étape est lue à voix haute quand vous y arrivez."],
+      ]],
+      [ic("camera"), "Qui lit vos recettes ?", [
+        [icon("level"), `D'abord l'IA de votre téléphone, s'il en a une (${ANDROID ? "Gemini Nano sur Android" : "Apple Intelligence sur iPhone"}) : rien ne quitte l'appareil.`],
+        [icon("search"), "Sinon, la lecture intégrée (sans IA) lit le texte des photos directement sur le téléphone."],
+        [icon("gear"), "Pour les écritures difficiles, ajoutez votre propre clé Gemini (Google) dans les Réglages."],
+      ]],
     ];
     let i = 0;
     const box = h("div", { class: "ob-box", role: "dialog", "aria-modal": "true", "aria-label": "Bienvenue dans Let Us Cook" });
@@ -4268,7 +4283,10 @@ const Onboarding = {
       const last = i === slides.length - 1;
       box.replaceChildren(
         h("div", { class: "ob-art" }, ic),
-        h("h2", {}, title), h("p", { class: "po-sub" }, text),
+        h("h2", {}, title),
+        Array.isArray(text)
+          ? h("ul", { class: "ob-list" }, ...text.map(([ico, t]) => h("li", {}, h("span", { class: "ob-li-ic", "aria-hidden": "true" }, ico), h("span", {}, t))))
+          : h("p", { class: "po-sub" }, text),
         h("div", { class: "ob-dots", "aria-hidden": "true" }, ...slides.map((_, j) => h("span", { class: j === i ? "on" : "" }))),
         h("p", { class: "sr-only" }, `Étape ${i + 1} sur ${slides.length}`),
         last ? h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => finish(true) }, "Essayer avec un exemple")
