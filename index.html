@@ -395,6 +395,20 @@
   .share-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
   .share-opt { width: 100%; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px; white-space: nowrap; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
+  .note-steps { margin: 0 0 14px; padding-left: 1.3em; line-height: 1.45; }
+  .note-steps li { margin: 4px 0; }
+  .note-dlg { max-height: 88vh; overflow-y: auto; }
+  .note-list { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
+  .note-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .note-item.off { opacity: 0.45; }
+  .note-item.joined { opacity: 0.7; border-style: dashed; }
+  .note-check input { width: 20px; height: 20px; margin: 4px 0 0; accent-color: var(--accent); }
+  .note-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+  .note-body { flex: 1; min-width: 0; display: grid; gap: 5px; }
+  .note-body .input { padding: 8px 10px; font-size: 15px; }
+  .note-kind { color: var(--muted); font-size: 12px; }
+  .note-snip { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+  .note-join { font-size: 13px; display: flex; gap: 6px; align-items: center; }
   .progress-overlay { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .po-box { width: min(100%, 380px); padding: 26px 22px; text-align: center; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 20px 50px -20px rgb(0 0 0 / .6); }
   .po-box h2 { margin: 12px 0 6px; font: var(--head-w) 22px/1.25 var(--head); }
@@ -1066,6 +1080,8 @@ window.applyTheme = function (name) {
         <input type="file" id="import-file" accept="application/json,.json" hidden>
       </div>
       <p class="x" id="storage-info">Vos recettes restent sur cet appareil. Exportez-les de temps en temps pour en garder une copie.</p>
+      <button type="button" class="btn" id="btn-note" style="width:100%;margin-top:10px" hidden>Importer une note de l'iPhone</button>
+      <p class="x" id="note-info" hidden>Une note pleine de recettes (texte, photos, liens) : une fiche par recette.</p>
     </div>
     </section>
     <p class="version" id="settings-version"></p>
@@ -1076,14 +1092,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.63.3"></script>
-<script src="extracteur.js?v=2.63.3"></script>
+<script src="config.js?v=2.64.0"></script>
+<script src="extracteur.js?v=2.64.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.63.3";
+const APP_VERSION = "2.64.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2517,6 +2533,17 @@ function syncThemeColor() {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", bg));
 }
 
+/** Logo (la cocotte) dessiné aux couleurs du thème : fond, cocotte et vapeur suivent le thème choisi. */
+function brandMark() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 192 192"); svg.setAttribute("class", "brand-icon"); svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<rect width="192" height="192" fill="var(--bg)"/>
+    <g fill="none" stroke="var(--ink)" stroke-width="6.5" stroke-linecap="round"><path d="M73 45c6 5 6 9 1 15s-5 11 1 17"/><path d="M96 45c6 5 6 9 1 15s-5 11 1 17"/><path d="M119 45c6 5 6 9 1 15s-5 11 1 17"/></g>
+    <g fill="var(--accent)"><rect x="46" y="87" width="100" height="9" rx="4.5"/><rect x="54" y="94" width="84" height="8"/><rect x="36" y="99" width="120" height="9" rx="4.5"/><path d="M52 104h88v32a14 14 0 0 1-14 14H66a14 14 0 0 1-14-14z"/></g>`;
+  return svg;
+}
+
 /** Petite flamme qui danse à côté du nom. */
 function flameIcon() {
   const NS = "http://www.w3.org/2000/svg";
@@ -2538,7 +2565,7 @@ function renderHome() {
     h("div", { class: "hero-row" },
       h("h1", { class: "brand" },
         h("a", { href: "#/", class: "brand-link", "aria-label": "Let Us Cook : retour à l'accueil", onclick: (e) => { e.preventDefault(); resetHome(); } },
-          h("img", { class: "brand-icon", src: "icons/icon-192.png?v=2", alt: "", width: "192", height: "192" }),
+          brandMark(),
           ...brandParts())),
       settingsButton()))];
 
@@ -2971,6 +2998,270 @@ async function runTextExtraction(text, files = []) {
     Object.assign(state, { loading: false, loadingText: false, lastError: err.message || "L'analyse du texte a échoué." });
     renderHome();
   }
+}
+
+/* ════════════ Note de l'iPhone : plusieurs recettes d'un coup ════════════ */
+/* La note arrive par « Partager › Let Us Cook » (app Notes) : son texte, avec [[photo:N]] à la place de chaque photo
+ * quand l'ordre est connu, et les photos. On y repère les recettes (une photo, un lien, ou un bloc de texte avec
+ * ses ingrédients), on les montre pour choisir, puis on crée une fiche par recette. */
+const NOTE_PHOTO = /^\s*\[\[photo:(\d+)\]\]\s*$/;
+const NOTE_ING_HEAD = /^\s*(?:[-•*#]\s*)?(?:ingr[ée]dients?|il (?:vous |te |nous )?faut)\b/i;
+const NOTE_META = /^\s*(?:pour\s+\d+|\d+\s*(?:pers|parts|portions)|pr[ée]paration|cuisson|repos|temps|difficult[ée]|co[uû]t)\b/i;
+const NOTE_QTY = /^\s*(?:[-•*–·]\s*)?(?:\d|½|¼|¾|une?\s+(?:pinc|cuill|gousse|tranche|sachet|verre|boîte|pot|botte|branche|feuille|noix|filet|zeste|œuf|oeuf)|quelques\b|sel\b|poivre\b)/i;
+const NOTE_URL = /https?:\/\/[^\s<>"]+/;
+const noteQtyCount = (lines) => lines.filter((l) => NOTE_QTY.test(l)).length;
+const noteIsTitle = (l) => {
+  const t = String(l || "").trim().replace(/[:：]\s*$/, "");
+  return t.length >= 2 && t.length <= 70 && !NOTE_QTY.test(t) && !NOTE_ING_HEAD.test(t) && !NOTE_META.test(t)
+    && !NOTE_URL.test(t) && !NOTE_PHOTO.test(t) && t.split(/\s+/).length <= 10 && !/[.!?]$/.test(t);
+};
+const noteTitleClean = (l) => String(l || "").trim().replace(/^#+\s*/, "").replace(/[:：]\s*$/, "").replace(/\s*\(.*?(pers|parts).*?\)\s*$/i, "").trim();
+
+/** Bloc de texte (sans photo) → recettes. */
+function noteSplitText(lines) {
+  const items = [];
+  let buf = [];
+  const flush = () => {
+    while (buf.length && !buf[0].trim()) buf.shift();
+    while (buf.length && !buf[buf.length - 1].trim()) buf.pop();
+    if (!buf.length) return;
+    // débuts de recette : le titre au-dessus de « Ingrédients » (en remontant les lignes « Pour 4 personnes », « Cuisson »…)
+    let starts = [];
+    buf.forEach((l, i) => {
+      if (!NOTE_ING_HEAD.test(l)) return;
+      let t = i - 1, hops = 0;
+      while (t >= 0 && hops < 5 && (!buf[t].trim() || NOTE_META.test(buf[t]))) { t--; hops++; }
+      starts.push(t >= 0 && noteIsTitle(buf[t]) ? t : Math.max(0, i - hops));
+    });
+    {
+      // aussi sans « Ingrédients » : un paragraphe qui commence par un titre et est suivi de lignes de quantités
+      const paras = [];
+      buf.forEach((l, i) => { if (l.trim() && (i === 0 || !buf[i - 1].trim())) paras.push(i); });
+      paras.forEach((p, k) => {
+        const end = k + 1 < paras.length ? paras[k + 1] : buf.length;
+        const next = k + 2 < paras.length ? paras[k + 2] : buf.length;
+        const own = buf.slice(p + 1, end), after = buf.slice(end, next);
+        if (noteIsTitle(buf[p]) && (noteQtyCount(own) >= 2 || (own.filter((x) => x.trim()).length === 0 && noteQtyCount(after) >= 2))) starts.push(p);
+        // un titre seul (sans recette dessous) entre deux recettes : bloc à part (souvent le titre d'une photo qui suit)
+        else if (noteIsTitle(buf[p]) && own.filter((x) => x.trim()).length === 0 && p > 0) starts.push(p);
+      });
+    }
+    starts = [...new Set(starts)].sort((a, b) => a - b);
+    if (!starts.length || starts[0] > 0) starts.unshift(0);
+    starts.forEach((s, k) => {
+      const part = buf.slice(s, k + 1 < starts.length ? starts[k + 1] : buf.length);
+      const text = part.join("\n").trim();
+      if (!text) return;
+      const first = part.find((x) => x.trim()) || "";
+      const qty = noteQtyCount(part);
+      const words = text.split(/\s+/).length;
+      items.push({ kind: "texte", text, title: noteIsTitle(first) ? noteTitleClean(first) : "", short: qty === 0 && words < 12, qty });
+    });
+    buf = [];
+  };
+  for (const l of lines) {
+    const u = NOTE_URL.exec(l);
+    // une ligne qui est surtout un lien → recette à aller chercher sur le site
+    if (u && l.replace(u[0], "").trim().length < 80) {
+      flush();
+      const label = noteTitleClean(l.replace(u[0], "").replace(/[-–:|]\s*$/, ""));
+      const prev = items[items.length - 1];
+      let title = label;
+      if (!title && prev && prev.kind === "texte" && prev.short) { title = prev.title || noteTitleClean(prev.text); items.pop(); }
+      items.push({ kind: "lien", url: u[0].replace(/[).,;]+$/, ""), title });
+      continue;
+    }
+    buf.push(l);
+  }
+  flush();
+  return items;
+}
+
+/** Texte de la note (+ photos) → liste de recettes à créer. */
+function splitNote(text, files = []) {
+  const lines = String(text || "").replace(/\r/g, "").replace(/ /g, " ").replace(/￼/g, "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  const items = [], used = new Set();
+  let zone = [];
+  const flushZone = () => { items.push(...noteSplitText(zone)); zone = []; };
+  for (const l of lines) {
+    const m = NOTE_PHOTO.exec(l);
+    if (!m) { zone.push(l); continue; }
+    flushZone();
+    const f = files[Number(m[1]) - 1];
+    if (f && !used.has(f)) { used.add(f); items.push({ kind: "photo", files: [f], title: "" }); }
+  }
+  flushZone();
+  files.forEach((f) => { if (!used.has(f)) items.push({ kind: "photo", files: [f], title: "" }); });
+  // petit texte seul (un titre) juste avant une photo : c'est le titre de la photo ; sinon, trop court pour une recette
+  const out = [];
+  items.forEach((it, i) => {
+    const nx = items[i + 1];
+    if (it.kind === "texte" && it.short) {
+      if (nx && nx.kind === "photo" && !nx.title) nx.title = it.title || noteTitleClean(it.text).slice(0, 70);
+      return;
+    }
+    out.push(it);
+  });
+  return out;
+}
+
+const b64ToFile = (b64, name) => {
+  try {
+    const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+    for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+    return new File([bytes], name, { type: "image/jpeg" });
+  } catch { return null; }
+};
+
+/** Contenu partagé vers l'app iPhone (lien, texte, photos, note entière). */
+window.LUC_shared = (p) => {
+  const text = String(p?.text || "");
+  const imgs = Array.isArray(p?.images) ? p.images : [];
+  const files = imgs.map((b, i) => b64ToFile(b, `note-photo-${i + 1}.jpg`)).filter(Boolean);
+  const plain = text.replace(/\[\[photo:\d+\]\]/g, "").trim();
+  const wanted = Date.now() - (store.get("zbc.noteImportAt", 0) || 0) < 30 * 60 * 1000; // demandé dans les réglages
+  if (!wanted) {
+    if (!plain && files.length && files.length <= MAX_PAGES) return window.LUC_scanned(imgs); // photos d'une recette
+    if (plain && !files.length && splitNote(plain).length <= 1) return window.LUC_openUrl(plain); // un lien ou une recette
+  }
+  store.del("zbc.noteImportAt");
+  if (!plain && !files.length) return toast("La note partagée est vide.");
+  openNoteImport(text, files);
+};
+
+/** Réglages › « Importer une note de l'iPhone » : mode d'emploi (et texte à coller dans le navigateur). */
+function openNoteHelp() {
+  const inApp = !!Native;
+  const area = h("textarea", { class: "input", rows: "6", placeholder: "Collez ici tout le texte de la note", style: "width:100%;resize:vertical" });
+  const close = () => dlg.close();
+  const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "note-help-title" },
+    h("h2", { id: "note-help-title", tabindex: "-1" }, "Importer une note"),
+    inApp
+      ? h("ol", { class: "note-steps" },
+          h("li", {}, "Ouvrez la note dans l'app ", h("strong", {}, "Notes"), "."),
+          h("li", {}, "Touchez ", h("strong", {}, "Partager"), " (ou ", h("strong", {}, "…"), " puis ", h("strong", {}, "Envoyer une copie"), ")."),
+          h("li", {}, "Choisissez ", h("strong", {}, "Let Us Cook"), " : je trouve les recettes, texte et photos, et vous propose une fiche par recette."))
+      : h("p", { class: "x" }, "Dans l'app Notes, sélectionnez tout le texte de la note, copiez-le et collez-le ci-dessous. Les photos de la note ne passent que par l'app Let Us Cook pour iPhone."),
+    inApp && h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => { store.set("zbc.noteImportAt", Date.now()); Native.post({ type: "open-notes" }); close(); } }, "Ouvrir Notes"),
+    inApp && h("p", { class: "x", style: "margin-top:14px" }, "Ou collez le texte de la note :"),
+    area,
+    h("button", { type: "button", class: inApp ? "btn" : "btn primary", style: "width:100%;margin-top:8px", onclick: () => {
+      if (!area.value.trim()) { area.focus(); return; }
+      const t = area.value; close(); openNoteImport(t, []);
+    } }, "Trouver les recettes"),
+    h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: close }, "Fermer"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Liste des recettes trouvées dans la note : on coche, on renomme, on regroupe les photos d'une même recette. */
+function openNoteImport(text, files) {
+  const items = splitNote(text, files);
+  if (!items.length) return toast("Je ne trouve pas de recette dans cette note.");
+  const rows = items.map((it, i) => {
+    const on = h("input", { type: "checkbox", checked: true, "aria-label": "Créer cette fiche" });
+    const name = h("input", { class: "input", type: "text", value: it.title || "", maxlength: "120",
+      placeholder: it.kind === "photo" ? "Titre lu sur la photo" : it.kind === "lien" ? "Titre lu sur le site" : "Titre de la recette" });
+    const join = i > 0 && it.kind === "photo" && items[i - 1].kind === "photo" ? h("input", { type: "checkbox" }) : null;
+    const thumb = it.kind === "photo" ? h("img", { class: "note-thumb", src: URL.createObjectURL(it.files[0]), alt: "" }) : null;
+    const what = it.kind === "photo" ? "Photo" : it.kind === "lien" ? (() => { try { return `Lien : ${new URL(it.url).hostname.replace(/^www\./, "")}`; } catch { return "Lien"; } })()
+      : `Texte · ${it.qty} ingrédient${it.qty > 1 ? "s" : ""} repéré${it.qty > 1 ? "s" : ""}`;
+    const preview = it.kind === "texte" ? h("p", { class: "note-snip" }, normSpaceUI(it.text).slice(0, 110) + (it.text.length > 110 ? "…" : "")) : null;
+    const el = h("li", { class: "note-item" },
+      h("label", { class: "note-check" }, on),
+      thumb,
+      h("div", { class: "note-body" }, h("small", { class: "note-kind" }, what), name, preview,
+        join && h("label", { class: "note-join" }, join, " Suite de la photo précédente (même recette)")));
+    on.addEventListener("change", () => { el.classList.toggle("off", !on.checked); count(); });
+    if (join) join.addEventListener("change", () => { on.checked = !join.checked; on.disabled = join.checked; name.disabled = join.checked; el.classList.toggle("joined", join.checked); count(); });
+    return { it, on, name, join, el };
+  });
+  const books = Books.list();
+  const bookSel = books.length > 1 ? h("select", { class: "input" }, books.map((b) => h("option", { value: b.id, selected: b.id === Books.current() }, b.name))) : null;
+  const go1 = h("button", { type: "button", class: "btn primary", style: "width:100%" });
+  const count = () => { const n = rows.filter((r) => r.on.checked).length; go1.textContent = n ? `Créer ${n} fiche${n > 1 ? "s" : ""}` : "Aucune fiche cochée"; go1.disabled = !n; };
+  const dlg = h("dialog", { class: "share-dlg note-dlg", "aria-labelledby": "note-title" },
+    h("h2", { id: "note-title", tabindex: "-1" }, `${items.length} recette${items.length > 1 ? "s" : ""} trouvée${items.length > 1 ? "s" : ""}`),
+    h("p", { class: "x" }, "Décochez ce qui n'est pas une recette. Le titre peut rester vide : il sera lu dans la recette."),
+    h("ul", { class: "note-list" }, rows.map((r) => r.el)),
+    bookSel && h("div", { class: "group" }, h("label", { class: "field-label" }, "Enregistrer dans"), bookSel),
+    go1,
+    h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => dlg.close() }, "Annuler"));
+  go1.addEventListener("click", () => {
+    // photos « suite de la précédente » rattachées à la photo du dessus
+    const jobs = [];
+    rows.forEach((r) => {
+      if (r.join && r.join.checked && jobs.length && jobs[jobs.length - 1].kind === "photo") {
+        const last = jobs[jobs.length - 1];
+        if (last.files.length < MAX_PAGES) last.files.push(...r.it.files);
+        return;
+      }
+      if (!r.on.checked) { jobs.push({ skip: true, kind: r.it.kind, files: [] }); return; }
+      jobs.push({ ...r.it, files: [...(r.it.files || [])], title: r.name.value.trim() });
+    });
+    const book = bookSel ? bookSel.value : (books[0]?.id || LOCAL_BOOK);
+    dlg.close();
+    importNoteRecipes(jobs.filter((j) => !j.skip), book);
+  });
+  count();
+  dlg.addEventListener("close", () => { rows.forEach((r) => { const img = r.el.querySelector("img"); if (img) setTimeout(() => URL.revokeObjectURL(img.src), 2000); }); dlg.remove(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Crée les fiches une par une. Une recette mal lue est quand même créée (texte ou photo gardés) pour ne rien perdre. */
+async function importNoteRecipes(jobs, bookId) {
+  if (!jobs.length) return;
+  const mode = ZBC.analysisMode();
+  const bar = h("span", { style: "width:4%" });
+  const msg = h("p", { class: "po-sub" }, "");
+  const box = h("div", { class: "po-box", role: "progressbar", "aria-label": "Création des fiches" },
+    h("div", { class: "spinner po-spin", "aria-hidden": "true" }), h("h2", {}, "Création des fiches"), msg, h("span", { class: "progress" }, bar));
+  const ov = h("div", { class: "progress-overlay" }, box);
+  document.body.append(ov); ScrollLock.lock();
+  const wasWake = Wake.wanted;
+  if (Wake.supported && !wasWake) Wake.enable(true); // l'écran reste allumé pendant la lecture
+  let ok = 0, rough = 0;
+  for (let k = 0; k < jobs.length; k++) {
+    const j = jobs[k];
+    msg.textContent = `${k + 1} sur ${jobs.length}${j.title ? ` : ${j.title}` : ""}`;
+    bar.style.width = `${Math.max(4, Math.round((k / jobs.length) * 100))}%`;
+    let recipe = null, full = true;
+    try {
+      if (j.kind === "lien") recipe = (await ZBC.extractRecipe(j.url, () => {}, { ai: mode })).recipe;
+      else if (j.kind === "photo") recipe = (await photosToRecipe(j.files, mode)).recipe;
+      else recipe = (await textToRecipe(j.text, mode)).recipe;
+    } catch (err) { console.warn("note", err); }
+    if (!recipe || (!recipe.ingredients?.length && !recipe.steps?.length)) {
+      full = false;
+      recipe = {
+        title: "", siteName: "Note", ingredients: [],
+        steps: j.kind === "texte" ? j.text.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean) : [],
+        ...(j.kind === "lien" ? { sourceUrl: j.url, siteName: (() => { try { return new URL(j.url).hostname.replace(/^www\./, ""); } catch { return "Lien"; } })() } : {}),
+      };
+    }
+    if (j.kind === "photo") {
+      try {
+        recipe.photos = await photosOf(j.files);
+        recipe.image = (await photoThumb(j.files[0])) || recipe.photos[0];
+        PageFiles.set(recipe, j.files.slice(0, MAX_PAGES));
+      } catch { /* photo non gardée */ }
+    }
+    if (j.title) recipe.title = j.title;
+    if (!recipe.title || recipe.title === "Recette sans titre") recipe.title = j.kind === "photo" ? "Recette en photo" : j.kind === "lien" ? `Recette de ${recipe.siteName || "lien"}` : "Recette de ma note";
+    if (recipe.siteName === "Texte" || recipe.siteName === "Photo" || !recipe.siteName) recipe.siteName = "Note";
+    recipe.extractedAt = recipe.extractedAt || new Date().toISOString();
+    finishPhotoRecipe(recipe, []);
+    try { await saveRecipe(recipe, bookId); ok++; if (!full) rough++; } catch (err) { console.warn("enregistrement", err); }
+  }
+  bar.style.width = "100%";
+  if (!wasWake && Wake.wanted) Wake.disable();
+  await new Promise((r) => setTimeout(r, 300));
+  ov.remove(); ScrollLock.unlock();
+  if (Books.get(bookId)) Books.setCurrent(bookId);
+  go("#/carnet");
+  toast(ok ? `${ok} fiche${ok > 1 ? "s" : ""} créée${ok > 1 ? "s" : ""}${rough ? ` · ${rough} à compléter (texte ou photo gardés tels quels)` : ""}` : "Aucune fiche n'a pu être créée.");
 }
 
 /** Image collée dans le bloc texte : jointe à la fiche (gardée avec la recette). */
@@ -6015,6 +6306,9 @@ $("#btn-export").addEventListener("click", () => {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 });
 $("#btn-import").addEventListener("click", () => $("#import-file").click());
+// Importer une note : seulement sur iPhone / iPad (app Let Us Cook, ou Safari)
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (ZBC.APP && ZBC.APP.platform !== "android" && Native)) { $("#btn-note").hidden = false; $("#note-info").hidden = false; }
+$("#btn-note").addEventListener("click", () => { $("#settings").close("save"); openNoteHelp(); });
 $("#import-file").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   e.target.value = "";
