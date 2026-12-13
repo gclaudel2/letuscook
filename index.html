@@ -452,6 +452,11 @@
   .wz-min span { color: var(--muted); }
   .wz-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 12px; }
   .wz-nav .btn { margin: 0; }
+  .fsel-row { display: flex; flex-wrap: nowrap; gap: 4px; margin: 10px 0 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .fsel-row::-webkit-scrollbar { display: none; }
+  .fsel { flex: none; height: 34px; padding: 0 9px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 600 13px/1 var(--sans); -webkit-appearance: none; appearance: none; white-space: nowrap; max-width: 60vw; text-overflow: ellipsis; text-align: center; text-align-last: center; }
+  .fsel.on { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+  .fsel.fbtn { padding: 0 9px; flex: none; }
   .share-opts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .share-opts.two .share-opt { gap: 8px; padding: 8px 10px; font-size: 16px; }
   .share-opts.two .share-opt svg { width: 22px; height: 22px; }
@@ -1161,14 +1166,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.69.0"></script>
-<script src="extracteur.js?v=2.69.0"></script>
+<script src="config.js?v=2.70.0"></script>
+<script src="extracteur.js?v=2.70.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.69.0";
+const APP_VERSION = "2.70.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1182,7 +1187,7 @@ const TextSize = {
   get: () => { try { return localStorage.getItem("zbc.textSize") || ""; } catch { return ""; } },
   apply() { const v = this.get(); document.body.classList.toggle("ts-l", v === "l"); document.body.classList.toggle("ts-xl", v === "xl"); },
   set(v) { try { localStorage.setItem("zbc.textSize", v); } catch { /* */ } this.apply(); },
-  cycle() { const order = ["", "l", "xl"]; const v = order[(order.indexOf(this.get()) + 1) % 3]; this.set(v); toast(v === "xl" ? "Texte très grand" : v === "l" ? "Texte grand" : "Texte normal"); },
+  cycle() { const order = ["", "l", "xl"]; const v = order[(order.indexOf(this.get()) + 1) % 3]; this.set(v); },
 };
 TextSize.apply();
 document.addEventListener("change", (e) => { if (e.target?.id === "set-textsize") TextSize.set(e.target.value); });
@@ -1711,7 +1716,6 @@ async function saveFromPreview(recipe, btn) {
     const p = store.get("zbc.progress.apercu", null);
     if (p) { store.set(`zbc.progress.${s.id}`, p); store.del("zbc.progress.apercu"); }
     state.preview = null;
-    toast(`★ Enregistrée dans « ${Books.get(bookId)?.name || "Mon carnet"} »`);
     go(`#/r/${encodeURIComponent(s.id)}`, true);
   } catch { if (btn) btn.disabled = false; toast("Enregistrement impossible."); }
 }
@@ -1733,7 +1737,6 @@ async function unsaveRecipe(recipe) {
   if (p) store.set("zbc.progress.apercu", p); else store.del("zbc.progress.apercu");
   state.preview = preview;
   state.previewWarnings = [];
-  toast(`Retirée de « ${book?.name || "Mon carnet"} »`);
   go("#/apercu", true);
 }
 
@@ -1777,7 +1780,7 @@ function openNewBook() {
       if (!name) { nameInput.focus(); return; }
       if (!shared.checked) {
         const id = `l-${newId().slice(0, 8)}`;
-        Books.add({ id, name }); Books.setCurrent(id); close(); toast(`Carnet « ${name} » créé`); renderHome(); return;
+        Books.add({ id, name }); Books.setCurrent(id); close(); renderHome(); return;
       }
       const me = askMyName(); if (!me) return;
       e.currentTarget.disabled = true;
@@ -1811,7 +1814,6 @@ async function joinBook(bookId, invite) {
     const res = await ZBC.callRelay("/carnet/rejoindre", { bookId, invite, member: me });
     Books.add({ id: res.book.id, name: res.book.name, shared: true, token: res.token, me: res.memberId, owner: false, rev: 0, members: [] });
     Books.setCurrent(res.book.id);
-    toast(`Vous avez rejoint « ${res.book.name} »`);
     go("#/carnet", true);
     await Sync.book(res.book.id);
   } catch (err) {
@@ -1840,7 +1842,7 @@ async function openInvite(book) {
       opt("chat", "WhatsApp", null, `https://wa.me/?text=${enc(text)}`),
       opt("message", "SMS", null, `sms:&body=${enc(text)}`),
       opt("mail", "E-mail", null, `mailto:?subject=${enc(`Carnet de recettes « ${book.name} »`)}&body=${enc(text)}`),
-      opt("copy", "Copier", async () => { try { await navigator.clipboard.writeText(link); toast("Lien copié"); close(); } catch { toast("Copie impossible"); } })),
+      opt("copy", "Copier", async () => { try { await navigator.clipboard.writeText(link); close(); } catch { toast("Copie impossible"); } })),
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Fermer"));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
@@ -1856,7 +1858,7 @@ function openManageBook(book) {
     book.owner && m.id !== book.me && h("button", { type: "button", class: "btn small", onclick: async (e) => {
       if (!confirm(`Retirer ${m.name} du carnet ? Ses copies des recettes restent sur son téléphone.`)) return;
       e.currentTarget.disabled = true;
-      try { const res = await call("retirer", { memberId: m.id }); Books.update(book.id, { members: res.members }); toast(`${m.name} a été retiré(e)`); close(); }
+      try { const res = await call("retirer", { memberId: m.id }); Books.update(book.id, { members: res.members }); close(); }
       catch (err) { toast(err.message); e.currentTarget.disabled = false; }
     } }, "Retirer")));
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "mb-title" },
@@ -1865,7 +1867,7 @@ function openManageBook(book) {
       h("div", { class: "group" }, h("span", { class: "field-label" }, "Membres"), h("ul", { class: "members" }, members)),
       h("div", { class: "share-opts", style: "margin-top:14px" },
         h("button", { type: "button", class: "btn share-opt", onclick: () => { close(); openInvite(book); } }, icon("users"), "Inviter quelqu'un"),
-        h("button", { type: "button", class: "btn share-opt", onclick: async () => { close(); toast("Synchronisation…"); await Sync.book(book.id); toast("Carnet à jour"); } }, icon("refresh"), "Synchroniser maintenant"),
+        h("button", { type: "button", class: "btn share-opt", onclick: async () => { close(); await Sync.book(book.id); if (Books.get(book.id)?.error) toast(Books.get(book.id).error); } }, icon("refresh"), "Synchroniser maintenant"),
         book.owner && h("button", { type: "button", class: "btn share-opt", onclick: async () => {
           if (!confirm("Créer un nouveau lien d'invitation ? L'ancien ne marchera plus (les membres actuels restent).")) return;
           try { const r = await call("lien", { reset: true }); Books.update(book.id, { invite: r.invite }); close(); openInvite(Books.get(book.id)); } catch (err) { toast(err.message); }
@@ -1877,7 +1879,7 @@ function openManageBook(book) {
         if (!to) return;
         let n = 0;
         for (const r of state.recipes.filter((x) => bookOf(x) === book.id).reverse()) if (await copyRecipe(r, to, { ask: false })) n++;
-        toast(n ? `${n} recette${n > 1 ? "s" : ""} copiée${n > 1 ? "s" : ""} dans « ${Books.get(to)?.name} »` : "Elles y sont déjà toutes.");
+        if (!n) toast("Elles y sont déjà toutes.");
         renderHome();
       } }, icon("copy"), "Copier toutes les recettes vers…"),
       h("button", { type: "button", class: "btn share-opt", onclick: async () => {
@@ -3096,7 +3098,6 @@ function addPhotoPages(recipe, saved) {
     if (saved) await touchRecipe(recipe);
     const all = before ? [...before, ...files].slice(0, MAX_PAGES) : null;
     if (all) PageFiles.set(recipe, all);
-    toast(`${recipe.photos.length} pages : relecture de la recette…`);
     runReanalysis(recipe, saved, ZBC.analysisMode(), { files: all, keepTitle: true });
   });
   document.body.append(input);
@@ -3564,7 +3565,6 @@ function addTextPhoto(file) {
   const named = file.name ? file : new File([file], "photo-collee.png", { type: file.type || "image/png" });
   state.textPhotos = [...(state.textPhotos || []), named].slice(0, 4);
   if (location.hash !== "#/lien") go("#/lien"); else renderHome();
-  toast("Image jointe à la fiche");
 }
 /** « Créer la fiche » : texte (+ images jointes), ou seulement des images → lecture de l'image. */
 function createFromTextBlock(text) {
@@ -3745,7 +3745,7 @@ const Transfer = {
       await ZBC.callWorker("/transfert/fin", { id, secret }).catch(() => {});
       done();
       await ov.done();
-      try { sessionStorage.setItem("zbc.transferToast", `Carnet récupéré : ${added} recette${added > 1 ? "s" : ""}`); } catch { /* */ }
+      
       location.replace(location.pathname + "#/carnet");
       location.reload();
     } catch (err) {
@@ -4187,7 +4187,6 @@ async function openShare(recipe) {
   let link, withPhotos = recipe;
   const hasLocal = isDataImg(recipe.image) || (recipe.photos || []).some(isDataImg);
   if (hasLocal) { // photos du téléphone : déposées sur le relais pour voyager avec le lien
-    toast("Préparation du partage avec la photo…");
     try { withPhotos = await withPhotoLinks(recipe); } catch { toast("Photo non jointe (pas de connexion) : la recette est partagée sans elle."); }
   }
   try { link = `${APP_URL()}#/partage/${await encodeShare(withPhotos)}`; } catch { link = recipe.sourceUrl || APP_URL(); }
@@ -4209,7 +4208,7 @@ async function openShare(recipe) {
       opt("message", "SMS", null, `sms:&body=${enc(text)}`),
       opt("mail", "E-mail", null, `mailto:?subject=${enc(subject)}&body=${enc(text)}`),
       opt("copy", "Copier", async () => {
-        try { await navigator.clipboard.writeText(link); toast("Lien copié"); close(); } catch { toast("Copie impossible"); }
+        try { await navigator.clipboard.writeText(link); close(); } catch { toast("Copie impossible"); }
       })),
     h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Fermer"));
   dlg.addEventListener("close", () => dlg.remove());
@@ -4258,7 +4257,6 @@ const Onboarding = {
       if (tryExample) {
         const r = state.recipes.find((x) => x.title === EXAMPLE_RECIPE.title) || await this.addExample();
         go(`#/r/${encodeURIComponent(r.id)}`);
-        setTimeout(() => toast("Touchez « Commencer à cuisiner » pour essayer"), 700);
       }
     };
     const draw = () => {
@@ -4367,7 +4365,6 @@ async function recipeImageCard(recipe) {
   return new Promise((ok, ko) => { try { out.toBlob((b) => (b ? ok(b) : ko(new Error("image"))), "image/png"); } catch (e) { ko(e); } });
 }
 async function shareAsImage(recipe) {
-  toast("Préparation de l'image…");
   let blob;
   try { blob = await recipeImageCard(recipe); } catch { return toast("L'image n'a pas pu être créée."); }
   const name = `${foldChars(recipe.title || "recette").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "recette"}.png`;
@@ -4501,7 +4498,64 @@ function renderHistory() {
 }
 
 /* ════════════ Onglet « Explorer » : parcourir les recettes de chefs indexées ════════════ */
-const chefBrowse = { source: "all", q: "", shown: 40, scrollY: 0 };
+const chefBrowse = { source: "all", q: "", shown: 40, scrollY: 0, time: "", course: "", diet: "", season: false };
+
+/* ════════════ Explorer : filtres (site, temps, type de plat, régime, saison) ════════════ */
+/* L'index des chefs ne connaît que le titre et l'adresse : type, végétarien et saison sont déduits du titre (et des
+ * ingrédients quand la page a déjà été lue) ; le temps et « vegan » demandent de lire la page : fait au fil de l'eau,
+ * 4 à la fois, et gardé sur l'appareil (zbc.chefMeta). */
+const CHEF_META_KEY = "zbc.chefMeta";
+const ChefMeta = {
+  _m: null,
+  all() { if (!this._m) { try { this._m = JSON.parse(localStorage.getItem(CHEF_META_KEY) || "{}"); } catch { this._m = {}; } } return this._m; },
+  get(u) { return this.all()[u]; },
+  set(u, v) {
+    const m = this.all(); delete m[u]; m[u] = v;
+    const keys = Object.keys(m); if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach((k) => delete m[k]);
+    clearTimeout(this._t); this._t = setTimeout(() => { try { localStorage.setItem(CHEF_META_KEY, JSON.stringify(m)); } catch { /* plein */ } }, 400);
+  },
+};
+const cfold = (t) => foldChars(String(t || "")).replace(/œ/g, "oe").replace(/æ/g, "ae").replace(/[-_/]+/g, " ");
+const cW = (list) => new RegExp(`\\b(?:${list})`, "i");
+const RE_DESSERT = cW("dessert|gateau|tarte (?:fine )?(?:aux |au |a la )?(?:pomme|poire|fraise|framboise|citron|chocolat|abricot|figue|prune|mirabelle|peche|rhubarbe|myrtille|cerise|tatin)|tatin|chocolat|cake|creme (?:brulee|caramel|anglaise|dessert|patissiere)|flan|clafoutis|crepe|gaufre|tiramisu|panna cotta|mousse au|madeleine|financier|cookie|muffin|charlotte|glace|sorbet|meringue|pavlova|brioche|beignet|riz au lait|buche|entremets|biscuit|sable|macaron|eclair|profiterole|mille ?feuille|paris brest|fraisier|framboisier|bavarois|baba|savarin|kouign|far breton|galette des rois|frangipane|cheesecake|brownie|fondant (?:au|aux) (?:chocolat|caramel|marron)|moelleux (?:au|aux) (?:chocolat|amande|citron|marron)|ile flottante|compote|crumble|nougat|pain d epice|cannele|souffle (?:au|aux) (?:chocolat|grand marnier|fruit)|sabayon|granite|parfait|vacherin|dacquoise|choux|chouquette|praline|caramel|confiture|marmelade|pudding|cupcake|donut|tartelette (?:au|aux) (?:fruit|citron|chocolat|fraise|framboise)|poire belle|peche melba|soupe de fruits|salade de fruits|fruits rouges");
+const RE_ENTREE = cW("entree|salade|veloute|soupe|potage|bouillon|consomme|gaspacho|gazpacho|terrine|rillettes|carpaccio|ceviche|tartare de (?:saumon|thon|daurade|bar|legumes|tomate)|verrine|amuse|tapas|bruschetta|crostini|blini|tapenade|houmous|hummus|guacamole|crudite|oeufs? (?:mimosa|cocotte|brouille|poche|mollet|en meurette|a la coque)|foie gras|pate en croute|feuillete|quiche|tarte fine|cake sale|gougere|accras|nem|samoussa|rouleau de printemps|tzatziki|caviar d aubergine|taboule|carottes rapees|celeri remoulade|vinaigrette|antipasti|mezze|pissaladiere|croque|toast|tartine");
+const RE_MEAT_FISH = cW("boeuf|veau|porc|agneau|mouton|poulet|poularde|volaille|canard|canette|dinde|lapin|jambon|lard|lardon|bacon|saucisse|saucisson|chorizo|viande|steak|entrecote|bavette|onglet|cote de|filet mignon|gigot|epaule d|magret|confit de canard|foie gras|pintade|caille|pigeon|chevreuil|biche|sanglier|gibier|merguez|boudin|andouill|rillette|pate en croute|pancetta|coppa|speck|prosciutto|ris de veau|rognon|tete de veau|blanquette|bourguignon|pot au feu|carbonara|bolognaise|hachis|kebab|gyros|poisson|saumon|thon|cabillaud|morue|bar |loup|dorade|daurade|sole|turbot|lotte|maquereau|sardine|anchois|truite|homard|langouste|crevette|gambas|saint jacques|st jacques|moule|huitre|crabe|tourteau|araignee|calamar|encornet|seiche|poulpe|bulot|bigorneau|oursin|caviar(?! d aubergine)|haddock|merlu|colin|lieu|raie|rouget|espadon|hareng|anguille|silure|brochet|sandre|ecrevisse|langoustine|coquillage|fruits de mer|bouillabaisse|paella|surimi|tarama|gelatine|escargot|cuisses de grenouille");
+const RE_ANIMAL = cW("beurre|creme|lait|fromage|oeuf|miel|parmesan|mozzarella|comte|chevre|feta|ricotta|mascarpone|yaourt|yogourt|chantilly|meringue|brioche|camembert|roquefort|gruyere|emmental|burrata|reblochon|beaufort|brie|sabayon|flan|mayonnaise|hollandaise|bechamel|quiche|souffle|crepe|madeleine|financier|clafoutis|tiramisu|panna cotta|gratin|fondue|raclette|tartiflette|carbonara|creme fraiche|ghee|pecorino|gorgonzola|halloumi|cheddar|mimolette|blanc d oeuf|jaune d oeuf|gougere|cheesecake|glace");
+const RE_VEGAN_WORD = cW("vegan|vegetalien|veggie vegan|100 ?% vegetal");
+const chefText = (x) => { let p = ""; try { p = new URL(x.url).pathname; } catch { /* */ } const m = ChefMeta.get(x.url); return cfold(`${x.title} ${p} ${m?.g || ""}`); };
+const chefCourse = (x) => { const t = cfold(`${x.title} ${(() => { try { return new URL(x.url).pathname; } catch { return ""; } })()}`); return RE_DESSERT.test(t) ? "dessert" : RE_ENTREE.test(t) ? "entree" : "plat"; };
+const chefVeggie = (x) => !RE_MEAT_FISH.test(chefText(x));
+/** vegan : sûr seulement si la page a été lue (ingrédients connus), ou si le titre le dit. */
+const chefVegan = (x) => { if (RE_VEGAN_WORD.test(cfold(x.title))) return true; const m = ChefMeta.get(x.url); if (!m || !m.g) return null; return chefVeggie(x) && !RE_ANIMAL.test(chefText(x)); };
+const chefSeason = (x) => { const t = chefText(x); return seasonNow().some((w) => t.includes(cfold(w).replace(/s$/, ""))); };
+const CHEF_TIMES = { "30": [0, 30], "60": [31, 60], "plus": [61, 1e9] };
+const chefTimeOk = (x, k) => { const m = ChefMeta.get(x.url); if (!m || m.m == null) return null; const [a, b] = CHEF_TIMES[k]; return m.m >= a && m.m <= b; };
+
+/** Lit les pages qui manquent (temps, ingrédients) : 4 à la fois, au plus `max` d'un coup. */
+const chefMetaRun = { busy: false, done: 0, todo: 0 };
+async function fetchChefMeta(list, max, onStep) {
+  if (chefMetaRun.busy) return;
+  const queue = list.filter((x) => !ChefMeta.get(x.url)).slice(0, max);
+  if (!queue.length) return;
+  Object.assign(chefMetaRun, { busy: true, done: 0, todo: queue.length });
+  const worker = async () => {
+    while (queue.length) {
+      const x = queue.shift();
+      try {
+        const { recipe } = await ZBC.analyzeUrl(x.url);
+        const mins = totalMinutes(recipe);
+        ChefMeta.set(x.url, { m: mins ?? null, g: cfold((recipe.ingredients || []).map((i) => i.name || i.raw || "").join(" ")).slice(0, 600) });
+      } catch { ChefMeta.set(x.url, { m: null, g: "", e: 1 }); }
+      chefMetaRun.done++;
+      onStep();
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  chefMetaRun.busy = false;
+  onStep(true);
+}
+
+
 
 function renderChefsPanel() {
   const all = ZBC.chefIndexItems();
@@ -4520,11 +4574,31 @@ function renderChefsPanel() {
   const countLine = h("p", { class: "search-status", "aria-live": "polite" });
   const more = h("button", { class: "btn more-chefs", type: "button" }, "Afficher plus");
 
-  const filtered = () => {
-    const words = ZBC.queryWords(chefBrowse.q);
-    let list = all.filter((x) => chefBrowse.source === "all" || x.sourceId === chefBrowse.source);
-    if (normSpaceUI(chefBrowse.q).length >= 2) list = list.filter((x) => ZBC.matchesQuery(`${x.title} ${new URL(x.url).pathname}`, words));
+  const B = chefBrowse;
+  /** Filtres sans lecture de page (site, texte, type, végétarien, saison). */
+  const base = () => {
+    const words = ZBC.queryWords(B.q);
+    let list = all.filter((x) => B.source === "all" || x.sourceId === B.source);
+    if (normSpaceUI(B.q).length >= 2) list = list.filter((x) => ZBC.matchesQuery(`${x.title} ${new URL(x.url).pathname}`, words));
+    if (B.course) list = list.filter((x) => chefCourse(x) === B.course);
+    if (B.diet === "vege" || B.diet === "vegan") list = list.filter(chefVeggie);
+    if (B.season) list = list.filter(chefSeason);
     return list.slice().sort((a, b) => a.site.localeCompare(b.site, "fr")); // groupées par site (ordre du site gardé)
+  };
+  const needPage = () => !!B.time || B.diet === "vegan";
+  /** Recettes qui correspondent ; `pending` : celles dont il faut encore lire la page pour savoir. */
+  let pending = [];
+  const filtered = () => {
+    const list = base();
+    if (!needPage()) { pending = []; return list; }
+    pending = [];
+    const ok = list.filter((x) => {
+      const t = B.time ? chefTimeOk(x, B.time) : true;
+      const v = B.diet === "vegan" ? chefVegan(x) : true;
+      if (t === null || v === null) { if (t !== false && v !== false) pending.push(x); return false; }
+      return t && v;
+    });
+    return ok;
   };
   const card = (x) => h("li", {},
     h("button", { class: "result", type: "button", onclick: () => openResult({ url: x.url, title: x.title, image: x.image, site: x.site, chefSite: true, status: "pending" }) },
@@ -4542,8 +4616,12 @@ function renderChefsPanel() {
     const visible = list.slice(0, chefBrowse.shown);
     listBox.replaceChildren(...items(visible));
     if (!list.length) listBox.append(h("li", { class: "empty" }, "Aucune recette de chef ne correspond."));
-    countLine.textContent = `${list.length} recette${list.length > 1 ? "s" : ""}${list.length > visible.length ? ` · ${visible.length} affichées` : ""}`;
+    countLine.textContent = `${list.length} recette${list.length > 1 ? "s" : ""}${list.length > visible.length ? ` · ${visible.length} affichées` : ""}`
+      + (pending.length ? ` · ${chefMetaRun.busy ? `vérification ${chefMetaRun.done}/${chefMetaRun.todo}…` : `${pending.length} à vérifier`}` : "");
     more.hidden = list.length <= visible.length;
+    checkMore.hidden = !pending.length || chefMetaRun.busy;
+    // temps ou vegan : on lit les pages des recettes encore inconnues (40 à la fois)
+    if (pending.length && !chefMetaRun.busy && !draw.started) { draw.started = true; fetchChefMeta(pending, 40, (end) => { if (listBox.isConnected) draw(); if (end) draw.started = false; }); }
     // Photos manquantes : demandées au relais pour les recettes affichées (12 par appel)
     const missing = visible.filter((x) => !x.image).map((x) => x.url).slice(0, 24);
     for (let i = 0; i < missing.length; i += 12) {
@@ -4557,20 +4635,43 @@ function renderChefsPanel() {
   filter.addEventListener("input", () => { chefBrowse.q = filter.value; chefBrowse.shown = 40; draw(); });
   filter.addEventListener("keydown", (e) => { if (e.key === "Enter") filter.blur(); });
   more.addEventListener("click", () => { chefBrowse.shown += 40; draw(); });
-  const chip = (id, label) => h("button", {
-    type: "button", class: "filter", "aria-pressed": String(chefBrowse.source === id),
-    onclick: () => { chefBrowse.source = id; chefBrowse.shown = 40; renderHome(); },
-  }, label);
+  const checkMore = h("button", { class: "btn more-chefs", type: "button", hidden: true, onclick: () => { draw.started = false; draw(); } }, "Vérifier 40 recettes de plus");
+  // Filtres : une seule ligne de petits menus. Un menu prend la largeur de sa plus longue option :
+  // on le règle sur le texte affiché (« Temps », « ≤ 30 min »…) pour que tout tienne sur la ligne.
+  const fitSel = (s) => {
+    if (!s.isConnected) return;
+    const cs = getComputedStyle(s);
+    const ctx = (fitSel.c ||= document.createElement("canvas").getContext("2d"));
+    ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const w = ctx.measureText(s.selectedOptions[0]?.text || "").width;
+    s.style.width = `${Math.ceil(Math.min(w, s.getAttribute("aria-label") === "Site" ? window.innerWidth * 0.26 : w) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) * 2 + 2)}px`;
+  };
+  const sel = (key, label, opts) => {
+    const s = h("select", { class: "fsel", "aria-label": label },
+      ...opts.map(([v, t]) => h("option", { value: v, selected: String(B[key]) === v }, t)));
+    s.classList.toggle("on", !!B[key] && B[key] !== "all");
+    s.addEventListener("change", () => { B[key] = s.value; B.shown = 40; draw.started = false; s.classList.toggle("on", !!s.value && s.value !== "all"); fitSel(s); draw(); });
+    requestAnimationFrame(() => fitSel(s));
+    return s;
+  };
+  const seasonBtn = h("button", { type: "button", class: "fsel fbtn" + (B.season ? " on" : ""), "aria-pressed": String(B.season),
+    onclick: () => { B.season = !B.season; B.shown = 40; seasonBtn.classList.toggle("on", B.season); seasonBtn.setAttribute("aria-pressed", String(B.season)); draw(); } }, "Saison");
+  const filterRow = h("div", { class: "fsel-row", role: "group", "aria-label": "Filtres" },
+    sel("source", "Site", [["all", "Site"], ...sources.map(([id, name]) => [id, name])]),
+    sel("time", "Temps", [["", "Temps"], ["30", "≤30 min"], ["60", "≤1 h"], ["plus", "+1 h"]]),
+    sel("course", "Type de plat", [["", "Type"], ["entree", "Entrée"], ["plat", "Plat"], ["dessert", "Dessert"]]),
+    sel("diet", "Régime", [["", "Régime"], ["vege", "Végé"], ["vegan", "Vegan"]]),
+    seasonBtn);
 
   draw();
   if (chefBrowse.scrollY) { const y = chefBrowse.scrollY; chefBrowse.scrollY = 0; requestAnimationFrame(() => window.scrollTo(0, y)); }
   return h("section", { "aria-label": "Recettes de chefs" },
     filter,
-    h("div", { class: "chef-tools" },
-      h("div", { class: "filters chef-sources" }, chip("all", "Tous les sites"), ...sources.map(([id, name]) => chip(id, name)))),
+    filterRow,
     countLine,
     listBox,
     more,
+    checkMore,
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`));
 }
 
@@ -4808,7 +4909,6 @@ function renderCarnet() {
       const n = addFolder(cur, prompt("Nom du nouveau dossier (ex. Desserts, Recettes de Mamie) :") || "");
       if (!n) return;
       store.set(folderSelKey(cur), n); renderHome();
-      toast("Dossier créé : classez-y une recette avec le bouton « Classer » de sa fiche.");
     } }, icon("plus"), h("span", {}, "Dossier")));
   const folderTools = pick && h("div", { class: "folder-tools" },
     h("button", { type: "button", class: "link-btn", onclick: () => renameFolder(cur, pick) }, "Renommer le dossier"),
@@ -5055,7 +5155,6 @@ const Timers = {
     this.list.push(t);
     this.save(); this.render(); this.schedule();
     if (Wake.supported && !Wake.wanted && /^#\/(r\/|apercu)/.test(location.hash)) Wake.enable(true);
-    toast(`Minuteur ${t.name} : ${formatDuration(ms)}`);
     return t;
   },
   find(id) { return this.list.find((t) => t.id === id); },
@@ -5818,7 +5917,6 @@ async function runReanalysis(recipe, saved, mode, opts = {}) {
     if (saved) await touchRecipe(recipe); else state.previewWarnings = warnings;
     state.loading = false;
     await ov.done();
-    toast(`Recette relue (${ANALYSIS_LABEL[mode]}) : ${recipe.steps.length} étape${recipe.steps.length > 1 ? "s" : ""}`);
     route();
   } catch (err) {
     state.loading = false;
@@ -5850,7 +5948,7 @@ function chooseFolder(recipe) {
   const set = async (name) => {
     if (name) recipe.folder = name; else delete recipe.folder;
     await touchRecipe(recipe);
-    close(); toast(name ? `Classée dans « ${name} »` : "Retirée du dossier"); route();
+    close(); route();
   };
   const input = h("input", { class: "input", type: "text", placeholder: "Nouveau dossier (ex. Desserts)", maxlength: "40" });
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "fd-title" },
@@ -6016,14 +6114,14 @@ function openRecipeEditor(recipe) {
     recipe.editedAt = Date.now();
     store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
     await touchRecipe(recipe);
-    close(); toast("Recette modifiée"); route();
+    close(); route();
   };
   const restore = recipe.original && h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: async () => {
     if (!confirm("Revenir à la recette d'origine ? Vos modifications de la recette seront perdues (vos notes restent).")) return;
     Object.assign(recipe, recipe.original); delete recipe.original; delete recipe.editedAt;
     store.del(`zbc.progress.${recipe.id}`);
     await touchRecipe(recipe);
-    close(); toast("Recette d'origine rétablie"); route();
+    close(); route();
   } }, icon("refresh"), "Revenir à la recette d'origine");
   const dlg = h("dialog", { class: "share-dlg edit-dlg", "aria-labelledby": "ed-title" },
     h("h2", { id: "ed-title", tabindex: "-1" }, "Modifier la recette"),
@@ -6405,7 +6503,7 @@ function renderRecipe(recipe, { saved }) {
   };
   const goStep = (i) => {
     if (!recipe.steps.length) return;
-    if (i >= recipe.steps.length) { toast("C'était la dernière étape. Bon appétit !"); HandsFree.speak("C'était la dernière étape. Bon appétit !"); return; }
+    if (i >= recipe.steps.length) { HandsFree.speak("C'était la dernière étape. Bon appétit !"); return; }
     setActive(Math.max(0, i));
   };
   const barLabel = h("strong", {});
@@ -6424,8 +6522,8 @@ function renderRecipe(recipe, { saved }) {
   } }, icon("hand"));
   const readBtn = h("button", { class: "hf-btn", type: "button", "aria-label": "Lire les étapes à voix haute", onclick: () => HandsFree.toggleRead() }, icon("volume"));
   const wakeBtn = Wake.supported ? h("button", { class: "hf-btn", id: "btn-wake", type: "button", "aria-label": "Garder l'écran allumé", "aria-pressed": "false", onclick: () => {
-    if (Wake.wanted) { Wake.userOff = true; Wake.disable(); toast("L'écran pourra se mettre en veille"); }
-    else { Wake.userOff = false; Wake.enable(); toast("L'écran restera allumé pendant la recette"); }
+    if (Wake.wanted) { Wake.userOff = true; Wake.disable(); }
+    else { Wake.userOff = false; Wake.enable(); }
   } }, icon("sun")) : null;
   const meter = h("span", { class: "motion-meter", "aria-hidden": "true" }, h("span", { id: "motion-meter" }));
   const cookBar = h("div", { class: "cook-bar", id: "cook-bar", role: "toolbar", "aria-label": "Navigation dans les étapes" },
@@ -6468,17 +6566,15 @@ function renderRecipe(recipe, { saved }) {
       const to = await chooseBook(`Déplacer vers… (aujourd'hui : ${Books.get(bookOf(recipe))?.name || "Mon carnet"})`, bookOf(recipe));
       if (!to) return;
       await moveRecipe(recipe, to);
-      toast(`Déplacée dans « ${Books.get(to)?.name} »`);
     } }, icon("move"), "Déplacer"),
     saved && Books.list().length > 1 && h("button", { class: "btn", onclick: async () => {
       const to = await chooseBook("Copier dans…", bookOf(recipe));
       if (!to) return;
-      if (await copyRecipe(recipe, to)) toast(`Copiée dans « ${Books.get(to)?.name} »`);
+      await copyRecipe(recipe, to);
     } }, icon("copy"), "Copier vers…"),
     saved && h("button", { class: "btn danger", onclick: async () => {
       if (!confirm(`Supprimer « ${recipe.title} » du carnet ?`)) return;
       await deleteRecipe(recipe.id);
-      toast("Recette supprimée");
       go("#/carnet", true);
     } }, icon("trash"), "Supprimer"),
   );
@@ -6495,7 +6591,6 @@ function renderRecipe(recipe, { saved }) {
     if (Wake.wanted) Wake.disable();
     setActive(-1, false);
     updateCookBarVisibility();
-    toast("Recette arrêtée");
   } });
   const floatCook = h("button", { type: "button", class: "btn primary start-cook float-cook", tabindex: "-1", onclick: () => startCookBtn.click() });
   syncStartBtn = () => {
@@ -6584,7 +6679,7 @@ function renderSitesManager() {
     sitesUI.editing !== "new" && h("button", { type: "button", class: "btn add-site", onclick: () => { sitesUI.editing = "new"; sitesUI.test = null; renderSitesManager(); } }, "+ Ajouter un site"),
     h("button", { type: "button", class: "link-btn", onclick: () => {
       if (!confirm("Revenir à la liste de sites d'origine ? Vos ajouts et modifications seront perdus.")) return;
-      ZBC.resetSearchSites(); sitesUI.editing = null; renderSitesManager(); toast("Liste d'origine rétablie");
+      ZBC.resetSearchSites(); sitesUI.editing = null; renderSitesManager();
     } }, "Rétablir la liste d'origine"),
   );
 }
@@ -6657,11 +6752,11 @@ function siteEditor(site) {
             const i = list.findIndex((x) => x.id === s.id);
             if (i >= 0) list[i] = s; else list.push(s);
           });
-          sitesUI.editing = null; sitesUI.test = null; renderSitesManager(); toast(isNew ? "Site ajouté" : "Site modifié");
+          sitesUI.editing = null; sitesUI.test = null; renderSitesManager();
         } }, "Enregistrer"),
         !isNew && h("button", { type: "button", class: "btn small danger", onclick: () => {
           if (!confirm(`Retirer ${site.name} de la recherche ?`)) return;
-          sitesUI.editing = null; ZBC.rememberRemovedSite(site.id); updateSites((list) => { const i = list.findIndex((x) => x.id === site.id); if (i >= 0) list.splice(i, 1); }); toast("Site retiré");
+          sitesUI.editing = null; ZBC.rememberRemovedSite(site.id); updateSites((list) => { const i = list.findIndex((x) => x.id === site.id); if (i >= 0) list.splice(i, 1); });
         } }, "Supprimer"),
         h("button", { type: "button", class: "btn small ghost", onclick: () => { sitesUI.editing = null; sitesUI.test = null; renderSitesManager(); } }, "Annuler"),
       ),
@@ -6774,8 +6869,8 @@ async function runChefIndex(force, only = null) {
     } });
     if (only) {
       const src = status.find((x) => x.id === only);
-      toast(src && src.error ? `${src.name} : ${src.error}` : `${src ? src.name : "Source"} : ${src ? src.count : 0} recettes`);
-    } else if (force) toast("Index des recettes de chefs à jour");
+      if (src && src.error) toast(`${src.name} : ${src.error}`);
+    }
   } catch (err) {
     if (force) toast(err.message || "Mise à jour impossible");
   }
@@ -6856,7 +6951,6 @@ $("#settings").addEventListener("close", () => {
       consent ? localStorage.setItem(ZBC.USER_AI_CONSENT, "oui") : localStorage.removeItem(ZBC.USER_AI_CONSENT);
       Voice.disabled = false; Voice.pausedUntil = 0;
       if (aiKey && !consent) { toast("Clé enregistrée, mais l'IA reste coupée : cochez l'accord pour l'activer."); }
-      else toast(aiKey ? "Réglages enregistrés · IA activée" : "Réglages enregistrés");
       if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome();
     }
   } catch { toast("Réglages non enregistrés (stockage indisponible)."); }
@@ -6930,7 +7024,7 @@ $("#import-file").addEventListener("change", async (e) => {
       added++;
     }
     state.recipes.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
-    toast(added ? `${added} recette${added > 1 ? "s" : ""} importée${added > 1 ? "s" : ""}` : "Rien de nouveau à importer");
+    if (!added) toast("Rien de nouveau à importer : ces recettes sont déjà dans le carnet.");
     route();
   } catch { toast("Fichier non reconnu."); }
 });
