@@ -664,12 +664,44 @@
   .step.active .step-qty { background: color-mix(in srgb, var(--accent) 30%, transparent); }
   .step-timers { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px 68px; }
   .tm-chip {
-    display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px;
+    display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 5px 4px 12px; max-width: 100%;
     border: 1.5px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--ink);
     font: 700 16px/1 var(--rounded); font-variant-numeric: tabular-nums;
   }
-  .tm-chip svg { width: 18px; height: 18px; color: var(--accent); }
-  .tm-chip:active { transform: scale(0.96); }
+  .tm-chip .tm-ic { display: grid; place-items: center; }
+  .tm-chip .tm-ic svg { width: 18px; height: 18px; color: var(--accent); }
+  .tm-chip button { border: 0; font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+  .tm-chip button:active { transform: scale(0.94); }
+  .tm-chip .tm-go { padding: 7px 12px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 14px; }
+  .tm-chip.running .tm-go { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--ink); }
+  .tm-chip .tm-time { min-width: 3.1em; text-align: center; font-size: 18px; }
+  .tm-chip .tm-ctl { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .tm-chip .tm-ctl svg { width: 16px; height: 16px; }
+  .tm-chip .tm-pp { background: var(--accent); color: var(--accent-ink); }
+  .tm-chip .tm-plus { width: auto; padding: 0 9px; border-radius: 999px; border: 1.5px solid var(--accent); font-size: 14px; }
+  .tm-chip .tm-x { color: var(--muted); }
+  .tm-chip.paused .tm-time { opacity: .6; }
+  .tm-chip.ringing { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 20%, var(--surface)); animation: tm-pulse 1s ease-in-out infinite; }
+  .tm-chip.ringing .tm-ic svg { color: var(--danger); }
+  .tm-chip.ringing .tm-plus { border-color: var(--danger); }
+  .tm-chip .tm-stop-chip { padding: 7px 14px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 14px; }
+  @keyframes tm-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 25%, transparent); } }
+  .step-timers:has(.tm-chip.running) { flex-direction: column; align-items: flex-start; margin-left: 0; }
+  .tm-chip .tm-dur { white-space: nowrap; }
+  .tm-chip > * { flex: none; }
+  .tm-chip .tm-time { white-space: nowrap; }
+  @media (max-width: 380px) {
+    .tm-chip.running { gap: 3px; padding: 4px 4px 4px 8px; font-size: 15px; }
+    .tm-chip.running .tm-ic { display: none; }
+    .tm-chip.running .tm-go { padding: 6px 8px; }
+    .tm-chip.running .tm-time { font-size: 16px; min-width: 2.7em; }
+    .tm-chip.running .tm-ctl { width: 28px; height: 28px; }
+  }
+  .tm-chip.running { gap: 4px; padding-left: 10px; }
+  .tm-chip.running .tm-go { padding: 6px 9px; font-size: 13px; }
+  .tm-chip.running .tm-time { min-width: 2.9em; font-size: 17px; }
+  .tm-chip.running .tm-ctl { width: 30px; height: 30px; }
+  .tm-chip.running .tm-plus { width: auto; padding: 0 8px; }
 
   .timers {
     position: fixed; z-index: 35; right: max(10px, env(safe-area-inset-right)); bottom: calc(14px + var(--safe-bottom));
@@ -1177,14 +1209,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.71.0"></script>
-<script src="extracteur.js?v=2.71.0"></script>
+<script src="config.js?v=2.72.0"></script>
+<script src="extracteur.js?v=2.72.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.71.0";
+const APP_VERSION = "2.72.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1251,6 +1283,9 @@ const ICONS = {
   zoom: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35M11 8v6M8 11h6",
   image: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
   close: "M18 6L6 18M6 6l12 12",
+  bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
+  play: "M7 4.5v15l12-7.5z",
+  pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z",
   move: "M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20",
   check: "M20 6L9 17l-5-5",
   copy: "M20 9h-9a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zM5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1",
@@ -5208,9 +5243,10 @@ const Timers = {
     Native?.post({ type: "timers", list: this.list.filter((t) => !t.done && t.left == null).map((t) => ({ id: t.id, endAt: t.endAt, name: t.name, recipe: t.recipeTitle || "" })) });
   },
   remaining(t) { return t.left != null ? t.left : t.endAt - Date.now(); },
-  start({ ms, name, step, recipeId, recipeTitle }) {
+  start({ ms, name, step, recipeId, recipeTitle, chip }) {
     Sound.unlock(); // pendant le toucher : seule occasion où le téléphone autorise la sonnerie plus tard
-    const t = { id: newId(), name: name || "Minuteur", step, recipeId, recipeTitle, total: ms, endAt: Date.now() + ms, left: null, done: false };
+    if (chip) this.list = this.list.filter((x) => x.chip !== chip); // « Lancer » sur une pastille déjà lancée : on repart de zéro
+    const t = { id: newId(), name: name || "Minuteur", step, recipeId, recipeTitle, chip, total: ms, endAt: Date.now() + ms, left: null, done: false };
     this.list.push(t);
     this.save(); this.render(); this.schedule();
     if (Wake.supported && !Wake.wanted && /^#\/(r\/|apercu)/.test(location.hash)) Wake.enable(true);
@@ -5272,8 +5308,7 @@ const Timers = {
     }
     // mise à jour des compteurs sans tout redessiner
     for (const t of this.list) {
-      const el = document.querySelector(`[data-timer="${t.id}"] .tm-time`);
-      if (el) el.textContent = t.done ? "Terminé" : clockText(this.remaining(t));
+      document.querySelectorAll(`[data-timer="${t.id}"] .tm-time`).forEach((el) => { el.textContent = t.done ? (el.closest(".tm-chip") ? "0:00" : "Terminé") : clockText(this.remaining(t)); });
       const bar = document.querySelector(`[data-timer="${t.id}"] .tm-fill`);
       if (bar) bar.style.transform = `scaleX(${t.done ? 0 : Math.max(0, Math.min(1, this.remaining(t) / t.total))})`;
     }
@@ -5299,13 +5334,29 @@ const Timers = {
       });
     } catch { /* son facultatif */ }
   },
+  /** Pastilles des étapes (durée, Lancer, décompte, pause, +1, croix). */
+  paintChips() { document.querySelectorAll(".tm-chip[data-chip]").forEach(paintTimerChip); },
+  /** Pastilles visibles à l'écran : leurs minuteurs ne sont pas répétés dans la barre du bas. */
+  shownChips() {
+    const out = new Set();
+    const bottom = window.innerHeight - 70;
+    document.querySelectorAll(".tm-chip[data-chip]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height && r.bottom > 0 && r.top < bottom) out.add(el.dataset.chip);
+    });
+    return out;
+  },
   render() {
+    this.paintChips();
     let box = document.getElementById("timers");
     if (!box) { box = h("div", { id: "timers", class: "timers", "aria-live": "polite" }); document.body.append(box); }
-    box.hidden = !this.list.length;
-    const anyDone = this.list.some((t) => t.done);
+    const shown = this.shownChips();
+    this._shownKey = [...shown].sort().join("|");
+    const inBar = this.list.filter((t) => !t.chip || !shown.has(t.chip));
+    box.hidden = !inBar.length;
+    const anyDone = inBar.some((t) => t.done);
     box.replaceChildren(...[
-      ...this.list.map((t) => {
+      ...inBar.map((t) => {
         const paused = t.left != null;
         const where = [t.step != null ? `étape ${t.step + 1}` : "", t.recipeTitle || ""].filter(Boolean).join(" · ");
         return h("div", { class: `timer${t.done ? " done" : ""}${paused ? " paused" : ""}`, "data-timer": t.id },
@@ -5324,15 +5375,45 @@ const Timers = {
   },
 };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) Timers.tick(); });
+// On fait défiler : un minuteur dont la pastille sort de l'écran passe dans la barre du bas (et revient dans sa pastille)
+let timersScrollRaf = 0;
+window.addEventListener("scroll", () => {
+  if (!Timers.list.length || timersScrollRaf) return;
+  timersScrollRaf = requestAnimationFrame(() => {
+    timersScrollRaf = 0;
+    if ([...Timers.shownChips()].sort().join("|") !== Timers._shownKey) Timers.render();
+  });
+}, { passive: true });
 
-/** Boutons minuteur sous une étape. */
+/** Dessine une pastille de minuteur selon l'état de son minuteur (aucun, en cours, en pause, qui sonne). */
+function paintTimerChip(el) {
+  const spec = el._spec; if (!spec) return;
+  const t = [...Timers.list].reverse().find((x) => x.chip === el.dataset.chip);
+  const launch = () => Timers.start({ ms: spec.ms, name: spec.name, step: spec.step, recipeId: spec.recipeId, recipeTitle: spec.recipeTitle, chip: el.dataset.chip });
+  el.className = `tm-chip${t ? " running" : ""}${t?.done ? " ringing" : ""}${t && t.left != null ? " paused" : ""}`;
+  if (t) el.dataset.timer = t.id; else delete el.dataset.timer;
+  const kids = [h("span", { class: "tm-ic", "aria-hidden": "true" }, icon(t?.done ? "bell" : "clock")), h("span", { class: "tm-dur" }, spec.label)];
+  if (!t?.done) kids.push(h("button", { type: "button", class: "tm-go", "aria-label": `${t ? "Relancer" : "Lancer"} un minuteur de ${spec.label}`, onclick: launch }, "Lancer"));
+  if (t) {
+    kids.push(h("span", { class: "tm-time", "aria-live": "off" }, t.done ? "0:00" : clockText(Timers.remaining(t))));
+    if (t.done) kids.push(h("button", { type: "button", class: "tm-stop-chip", onclick: () => Timers.remove(t.id) }, "Arrêter"));
+    else kids.push(h("button", { type: "button", class: "tm-ctl tm-pp", "aria-label": t.left != null ? "Reprendre" : "Pause", onclick: () => Timers.pause(t.id) }, icon(t.left != null ? "play" : "pause", true)));
+    kids.push(h("button", { type: "button", class: "tm-ctl tm-plus", "aria-label": "Une minute de plus", onclick: () => Timers.add(t.id, 60_000) }, "+1"));
+    if (!t.done) kids.push(h("button", { type: "button", class: "tm-ctl tm-x", "aria-label": "Annuler le minuteur", onclick: () => Timers.remove(t.id) }, icon("close")));
+  }
+  el.replaceChildren(...kids);
+}
+
+/** Pastilles minuteur sous une étape : « ⏱ 15 min Lancer », puis le décompte et ses boutons une fois lancé. */
 function stepTimerChips(step, i, recipe) {
   const found = findDurations(step.text);
   if (!found.length) return null;
-  return h("div", { class: "step-timers" }, found.map((d) => h("button", {
-    class: "tm-chip", type: "button", "aria-label": `Lancer un minuteur de ${d.label}`,
-    onclick: () => Timers.start({ ms: d.ms, name: timerName(step.text, d.index) || `Étape ${i + 1}`, step: i, recipeId: recipe.id, recipeTitle: recipe.title }),
-  }, icon("clock"), d.label)));
+  return h("div", { class: "step-timers" }, found.map((d) => {
+    const el = h("span", { class: "tm-chip", role: "group", "aria-label": `Minuteur ${d.label}`, "data-chip": `${recipe.id}|${i}|${d.ms}` });
+    el._spec = { ms: d.ms, label: d.label, name: timerName(step.text, d.index) || `Étape ${i + 1}`, step: i, recipeId: recipe.id, recipeTitle: recipe.title };
+    paintTimerChip(el);
+    return el;
+  }));
 }
 function askFreeTimer(recipe) {
   const v = prompt("Durée du minuteur (en minutes, ex. 10 ou 1h30)", "10");
