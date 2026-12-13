@@ -347,6 +347,7 @@
   .ph-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   .ph-icon svg { width: 32px; height: 32px; }
   .photo-btn { width: 100%; margin-top: 16px; }
+  .scan-btn { width: 100%; margin-top: 10px; gap: 10px; }
   .mode-box { margin-top: 24px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); text-align: center; }
   .mode-box .mode-sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   .mode-box .hint { margin: 8px 0 0; }
@@ -1073,16 +1074,18 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.59.2"></script>
-<script src="extracteur.js?v=2.59.2"></script>
+<script src="config.js?v=2.60.0"></script>
+<script src="extracteur.js?v=2.60.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.59.2";
+const APP_VERSION = "2.60.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
+// Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
+const EMBEDDED = location.protocol === "letuscook:" || location.hostname === "appassets.androidplatform.net";
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Importer */
@@ -1562,6 +1565,19 @@ window.LUC_openUrl = (url) => { // « Partager › Let Us Cook » : un lien, ou 
   if (u && (RECIPE_URL.test(raw) || raw.replace(u[0], "").trim().length < 120)) { go("#/lien"); return setTimeout(() => runExtraction(u[0]), 50); }
   if (raw.trim()) { go("#/lien"); setTimeout(() => runTextExtraction(raw), 50); }
 };
+/** Pages scannées par le scanner de documents du téléphone (recadrées, redressées) → lecture comme une photo. */
+window.LUC_scanned = (list) => {
+  const files = (Array.isArray(list) ? list : []).map((b64, i) => {
+    try {
+      const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+      return new File([bytes], `page-${i + 1}.jpg`, { type: "image/jpeg" });
+    } catch { return null; }
+  }).filter(Boolean);
+  if (!files.length) return;
+  go("#/lien");
+  setTimeout(() => runPhotoExtraction(files), 50);
+};
 window.LUC_sharedImage = (b64, type) => { // image partagée vers l'app
   try {
     const bin = atob(b64); const bytes = new Uint8Array(bin.length);
@@ -1816,6 +1832,7 @@ function agoText(t) {
 const Updater = {
   latest: null, checkedAt: 0,
   async check() {
+    if (EMBEDDED) return; // appli intégrée : mise à jour par l'App Store / Google Play
     if (Date.now() - this.checkedAt < 60_000 || navigator.onLine === false) return;
     this.checkedAt = Date.now();
     try {
@@ -2508,6 +2525,8 @@ function renderExtractPanel() {
     h("p", { class: "x" }, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
     h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
       state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Photo ou image"]),
+    ZBC.APP?.docScan && Native && h("button", { class: "btn scan-btn", type: "button", disabled: state.loading, onclick: () => Native.post({ type: "scan" }) },
+      icon("zoom"), "Scanner une page"),
     photoInput,
     h("p", { class: "hint x" }, "Prenez la photo ou choisissez une image enregistrée (capture, photo reçue). Plusieurs images si la recette tient sur 2 pages."));
   // Choix de la lecture : vaut pour la photo, le texte et le lien, donc en bas, après les trois
@@ -2952,13 +2971,17 @@ const NEW_APP_URL = "https://letuscook.letusgeek.com/app/";
 const OLD_APP_URL = "https://gclaudel2.github.io/letuscook/";
 const IS_OLD_HOST = location.hostname === "gclaudel2.github.io";
 const TRANSFER_CHUNK = 2500000;
+// Appli intégrée : au premier lancement, elle passe par letuscook.letusgeek.com pour y reprendre le carnet
+const EMBED_TARGETS = { ios: "letuscook://app/index.html", android: "https://appassets.androidplatform.net/index.html" };
+const SEND_TO_APP = /^#\/vers-app\/(ios|android)$/.exec(location.hash);
 const Transfer = {
   /** Ancienne adresse : envoie le carnet, puis ouvre la nouvelle adresse. */
-  async sendFromOld() {
-    const go = (hash) => location.replace(NEW_APP_URL + (hash ?? (location.hash.startsWith("#/transfert/") ? "" : location.hash)));
+  async sendFromOld(target = NEW_APP_URL) {
+    const toApp = target !== NEW_APP_URL; // vers l'appli intégrée : on renvoie à chaque demande (3 au plus)
+    const go = (hash) => location.replace(target + (hash ?? (toApp || location.hash.startsWith("#/transfert/") ? "#/transfert/vide" : location.hash)));
     let sent = false;
     try { sent = localStorage.getItem("zbc.transferSent") === "1"; } catch { /* */ }
-    if (sent) return go();
+    if (sent && !toApp) return go();
     const keys = {};
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -2968,10 +2991,10 @@ const Transfer = {
     } catch { /* */ }
     const shared = Books.list().filter((b) => b.id !== LOCAL_BOOK).length;
     if (!state.recipes.length && !shared) {
-      try { localStorage.setItem("zbc.transferSent", "1"); } catch { /* */ }
+      try { if (!toApp) localStorage.setItem("zbc.transferSent", "1"); } catch { /* */ }
       return go("#/transfert/vide");
     }
-    const ov = progressOverlay("Let Us Cook change d'adresse", `Votre carnet suit : ${state.recipes.length} recette${state.recipes.length > 1 ? "s" : ""}…`);
+    const ov = progressOverlay(toApp ? "Installation de la nouvelle version" : "Let Us Cook change d'adresse", `Votre carnet suit : ${state.recipes.length} recette${state.recipes.length > 1 ? "s" : ""}…`);
     try {
       const payload = JSON.stringify({ v: 1, at: Date.now(), keys, recipes: state.recipes });
       const { id, secret } = await ZBC.callWorker("/transfert/creer", {});
@@ -2980,12 +3003,12 @@ const Transfer = {
         await ZBC.callWorker("/transfert/ajouter", { id, secret, part: i, data: payload.slice(i * TRANSFER_CHUNK, (i + 1) * TRANSFER_CHUNK) });
         ov.step();
       }
-      try { localStorage.setItem("zbc.transferSent", "1"); } catch { /* */ }
+      try { if (!toApp) localStorage.setItem("zbc.transferSent", "1"); } catch { /* */ }
       await ov.done();
       go(`#/transfert/${id}.${secret}`);
     } catch (err) {
       ov.fail(`Le carnet n'a pas pu être envoyé (${err.message || err}). Vos recettes restent ici ; réessayez plus tard.`,
-        [["Réessayer", () => Transfer.sendFromOld(), true], ["Continuer sans le carnet", () => go("#/transfert/vide")]], "Changement d'adresse");
+        [["Réessayer", () => Transfer.sendFromOld(target), true], ["Continuer sans le carnet", () => go("#/transfert/vide")]], "Changement d'adresse");
     }
   },
   /** Nouvelle adresse : récupère le carnet envoyé et le range ici (sans rien écraser). */
@@ -3032,14 +3055,15 @@ const Transfer = {
   },
   /** App, nouvelle adresse : passe une fois par l'ancienne pour y reprendre le carnet. */
   maybeFetchFromOld() {
-    if (IS_OLD_HOST || !Native) return false;
+    if (IS_OLD_HOST || !Native || SEND_TO_APP) return false;
     try {
       if (localStorage.getItem("zbc.transferDone") === "1") return false;
       const tries = Number(localStorage.getItem("zbc.transferTries") || 0);
       if (tries >= 3) return false;
       localStorage.setItem("zbc.transferTries", String(tries + 1));
     } catch { return false; }
-    location.href = OLD_APP_URL + "#/";
+    // appli intégrée : le carnet est rangé à l'adresse letuscook.letusgeek.com ; sinon (anciennes apps) à gclaudel2
+    location.href = EMBEDDED ? `${NEW_APP_URL}#/vers-app/${ANDROID ? "android" : "ios"}` : OLD_APP_URL + "#/";
     return true;
   },
 };
@@ -3402,7 +3426,7 @@ async function openWithProgress(url, title) {
  * letuscook, sans Internet ni relais, et peut l'enregistrer. Le message contient aussi la recette en texte,
  * lisible par quelqu'un qui n'a pas l'appli.
  */
-const APP_URL = () => location.origin + location.pathname;
+const APP_URL = () => (EMBEDDED ? NEW_APP_URL : location.origin + location.pathname); // liens partagés : toujours l'adresse publique
 const b64url = (bytes) => { let s = ""; bytes.forEach((b) => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64url = (str) => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 async function pipeBytes(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
@@ -3508,7 +3532,7 @@ const EXAMPLE_RECIPE = {
 };
 const Onboarding = {
   shouldShow() {
-    if (IS_OLD_HOST || store.get("zbc.onboarded", false)) return false;
+    if (IS_OLD_HOST || SEND_TO_APP || store.get("zbc.onboarded", false)) return false;
     if (state.recipes.length) { store.set("zbc.onboarded", true); return false; } // déjà utilisateur
     return true;
   },
@@ -5883,6 +5907,7 @@ syncThemeColor();
 (async () => {
   await loadRecipes();
   if (IS_OLD_HOST) return Transfer.sendFromOld(); // ancienne adresse : le carnet part vers la nouvelle
+  if (SEND_TO_APP && Native) return Transfer.sendFromOld(EMBED_TARGETS[SEND_TO_APP[1]]); // vers l'appli intégrée
   const tr = /^#\/transfert\/(.+)$/.exec(location.hash);
   if (tr) return Transfer.receive(tr[1]);
   if (Transfer.maybeFetchFromOld()) return;
@@ -5896,7 +5921,7 @@ syncThemeColor();
   setTimeout(() => { if (navigator.onLine !== false && ZBC.chefIndexStale()) runChefIndex(false); }, 4000);
 })();
 
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
+if ("serviceWorker" in navigator && location.protocol === "https:" && !EMBEDDED) {
   navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Service Worker non enregistré", err));
 }
 </script>
