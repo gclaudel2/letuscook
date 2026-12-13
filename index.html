@@ -390,6 +390,12 @@
   .ed-photo { display: grid; place-items: center; min-height: 72px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
   .ed-photo img { width: 100%; max-height: 220px; object-fit: cover; display: block; }
   .ed-photo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .dlg-note { color: var(--muted); font-size: 14px; line-height: 1.4; margin: 4px 0 10px; }
+  .sugg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 2px; min-height: 40px; }
+  .sugg-cell { position: relative; padding: 0; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); aspect-ratio: 1; cursor: pointer; }
+  .sugg-cell:hover, .sugg-cell:focus-visible { border-color: var(--accent); }
+  .sugg-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sugg-cell small { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 11px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ed-photo-btns .btn { flex: 1 1 200px; min-width: 0; height: 48px; margin: 0; gap: 8px; padding: 0 12px; font-size: 16px; }
   .ed-photo-btns .btn svg { flex: none; }
   .ed-photo-btns .btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1116,14 +1122,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.66.0"></script>
-<script src="extracteur.js?v=2.66.0"></script>
+<script src="config.js?v=2.67.0"></script>
+<script src="extracteur.js?v=2.67.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.66.0";
+const APP_VERSION = "2.67.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3233,9 +3239,9 @@ function openNoteHelp() {
           h("li", {}, "Ouvrez la note dans l'app ", h("strong", {}, "Notes"), "."),
           h("li", {}, "Touchez ", h("strong", {}, "Partager"), " (ou ", h("strong", {}, "…"), " puis ", h("strong", {}, "Envoyer une copie"), ")."),
           h("li", {}, "Choisissez ", h("strong", {}, "Let Us Cook"), " : je trouve les recettes, texte et photos, et vous propose une fiche par recette."))
-      : h("p", { class: "x" }, "Dans l'app Notes, sélectionnez tout le texte de la note, copiez-le et collez-le ci-dessous. Les photos de la note ne passent que par l'app Let Us Cook pour iPhone."),
+      : h("p", { class: "dlg-note" }, "Dans l'app Notes, sélectionnez tout le texte de la note, copiez-le et collez-le ci-dessous. Les photos de la note ne passent que par l'app Let Us Cook pour iPhone."),
     inApp && h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: () => { store.set("zbc.noteImportAt", Date.now()); Native.post({ type: "open-notes" }); close(); } }, "Ouvrir Notes"),
-    inApp && h("p", { class: "x", style: "margin-top:14px" }, "Ou collez le texte de la note :"),
+    inApp && h("p", { class: "dlg-note", style: "margin-top:14px" }, "Ou collez le texte de la note :"),
     area,
     h("button", { type: "button", class: inApp ? "btn" : "btn primary", style: "width:100%;margin-top:8px", onclick: () => {
       if (!area.value.trim()) { area.focus(); return; }
@@ -3278,7 +3284,7 @@ function openNoteImport(text, files) {
   const nRec = items.filter((x) => !x.join).length;
   const dlg = h("dialog", { class: "share-dlg note-dlg", "aria-labelledby": "note-title" },
     h("h2", { id: "note-title", tabindex: "-1" }, `${nRec} recette${nRec > 1 ? "s" : ""} trouvée${nRec > 1 ? "s" : ""}`),
-    h("p", { class: "x" }, "Décochez ce qui n'est pas une recette. Le titre peut rester vide : il sera lu dans la recette."),
+    h("p", { class: "dlg-note" }, "Décochez ce qui n'est pas une recette. Le titre peut rester vide : il sera lu dans la recette."),
     h("ul", { class: "note-list" }, rows.map((r) => r.el)),
     bookSel && h("div", { class: "group" }, h("label", { class: "field-label" }, "Enregistrer dans"), bookSel),
     go1,
@@ -4501,11 +4507,11 @@ function chooseMoveTarget(n) {
     const opt = (label, ic, value) => h("button", { type: "button", class: "btn share-opt", onclick: () => { picked = value; dlg.close(); } }, icon(ic), label);
     const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "move-title" },
       h("h2", { id: "move-title", tabindex: "-1" }, `Déplacer ${n} recette${n > 1 ? "s" : ""}`),
-      folders.length ? h("p", { class: "x" }, "Dans un dossier de ce carnet") : null,
+      folders.length ? h("p", { class: "dlg-note" }, "Dans un dossier de ce carnet") : null,
       folders.length ? h("div", { class: "share-opts" }, ...folders.map((f) => opt(f, "folder", { folder: f })), opt("Sans dossier", "bookmark", { folder: "" })) : null,
-      books.length ? h("p", { class: "x" }, "Dans un autre carnet") : null,
+      books.length ? h("p", { class: "dlg-note" }, "Dans un autre carnet") : null,
       books.length ? h("div", { class: "share-opts" }, books.map((b) => opt(b.name, b.shared ? "users" : "bookmark", { book: b.id }))) : null,
-      !folders.length && !books.length ? h("p", { class: "x" }, "Créez un dossier ou un autre carnet pour y déplacer des recettes.") : null,
+      !folders.length && !books.length ? h("p", { class: "dlg-note" }, "Créez un dossier ou un autre carnet pour y déplacer des recettes.") : null,
       h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: () => dlg.close() }, "Annuler"));
     dlg.addEventListener("close", () => { dlg.remove(); resolve(picked); });
     document.body.append(dlg);
@@ -5671,6 +5677,75 @@ async function removeFolder(bookId, name) {
   renderHome();
 }
 
+/* ════════════ Photo suggérée : cherchée sur Internet avec le nom de la recette ════════════ */
+/** Photos candidates : les photos des recettes du même nom trouvées sur les sites de recettes (les plus proches d'abord). */
+async function findRecipePhotos(title) {
+  const q = String(title || "").replace(/\(.*?\)/g, " ").replace(/^recettes?\s+(?:de\s+|du\s+|des\s+)?/i, "").replace(/\s+/g, " ").trim();
+  if (q.length < 2) return [];
+  const found = await ZBC.searchRecipes(q);
+  const words = ZBC.queryWords(q);
+  // d'abord les recettes dont le titre contient tous les mots, puis les autres
+  const ranked = [...found].sort((a, b) => Number(ZBC.matchesQuery(b.title || "", words)) - Number(ZBC.matchesQuery(a.title || "", words)));
+  const missing = ranked.filter((r) => !r.image).slice(0, 10).map((r) => r.url);
+  if (missing.length) {
+    const imgs = await ZBC.previewImages(missing);
+    ranked.forEach((r) => { if (!r.image && imgs[r.url]) r.image = imgs[r.url]; });
+  }
+  const seen = new Set();
+  return ranked.filter((r) => r.image && /^https?:\/\//.test(r.image) && !seen.has(r.image) && seen.add(r.image))
+    .map((r) => ({ url: r.image, site: r.site || "", title: r.title || "" }));
+}
+
+/** Fenêtre « Suggérer une photo » : 4 photos à choisir (et « Autres photos »). Résout l'adresse choisie, ou null. */
+function suggestPhotoDialog(title) {
+  return new Promise((resolve) => {
+    let picked = null, all = [], from = 0;
+    const grid = h("div", { class: "sugg-grid" });
+    const status = h("p", { class: "dlg-note" }, `Recherche de photos pour « ${title} »…`);
+    const more = h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", hidden: true }, "Autres photos");
+    const dlg = h("dialog", { class: "share-dlg sugg-dlg", "aria-labelledby": "sugg-title" },
+      h("h2", { id: "sugg-title", tabindex: "-1" }, "Choisir une photo"),
+      status, grid, more,
+      h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => dlg.close() }, "Annuler"));
+    /** 4 photos suivantes qui s'affichent vraiment (une photo qui ne charge pas est remplacée par la suivante). */
+    const show = () => {
+      grid.replaceChildren();
+      let shown = 0;
+      const next = () => {
+        if (shown >= 4 || from >= all.length) {
+          more.hidden = from >= all.length;
+          if (!shown && !grid.children.length) status.textContent = "Aucune autre photo trouvée.";
+          return;
+        }
+        const c = all[from++];
+        const img = new Image();
+        img.alt = c.title ? `Photo : ${c.title}` : "Photo proposée";
+        img.referrerPolicy = "no-referrer";
+        img.decoding = "async";
+        const cell = h("button", { type: "button", class: "sugg-cell", "aria-label": `Choisir cette photo${c.site ? ` (${c.site})` : ""}`, onclick: () => { picked = c.url; dlg.close(); } },
+          img, c.site ? h("small", {}, c.site) : null);
+        img.onload = () => { if (img.naturalWidth < 160) { cell.remove(); shown--; next(); } };
+        img.onerror = () => { cell.remove(); shown--; next(); };
+        img.src = c.url;
+        grid.append(cell);
+        shown++;
+        next();
+      };
+      next();
+      status.textContent = all.length ? "Touchez la photo qui vous plaît." : status.textContent;
+    };
+    more.addEventListener("click", show);
+    dlg.addEventListener("close", () => { dlg.remove(); resolve(picked); });
+    document.body.append(dlg);
+    dlg.showModal();
+    findRecipePhotos(title).then((list) => {
+      all = list;
+      if (!all.length) { status.textContent = "Aucune photo trouvée pour ce nom. Essayez de raccourcir le titre (ex. « tarte au citron »)."; return; }
+      show();
+    }).catch((err) => { status.textContent = err?.message || "La recherche de photos a échoué. Vérifiez la connexion, puis réessayez."; });
+  });
+}
+
 /* ════════════ Modifier une recette du carnet ════════════ */
 /* Fenêtre simple : titre, personnes, temps, ingrédients et étapes (une ligne chacun). La version d'avant la première
  * modification est gardée (recipe.original) pour pouvoir y revenir. Synchronisée comme les notes dans un carnet partagé. */
@@ -5687,21 +5762,29 @@ function openRecipeEditor(recipe) {
   const close = () => dlg.close();
   const field = (label, el) => h("div", { class: "group" }, h("label", { class: "field-label" }, label), el);
   // Photo de la recette : prise maintenant ou choisie dans la photothèque (remplace celle d'en-tête)
-  let newMain = null;
+  let newMain = null, newMainUrl = null;
   const curImg = safeImageUrl(recipe.image);
   const preview = h("div", { class: "ed-photo" }, curImg ? h("img", { src: curImg, alt: "Photo de la recette" }) : h("span", { class: "muted-inline" }, "Pas de photo"));
   const pick = (e) => {
     const f = [...(e.target.files || [])].find((x) => x.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(x.name));
     e.target.value = "";
     if (!f) return;
-    newMain = f;
+    newMain = f; newMainUrl = null;
     preview.replaceChildren(h("img", { src: URL.createObjectURL(f), alt: "Nouvelle photo de la recette" }));
   };
   const camIn = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: true, onchange: pick });
   const libIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: pick });
   const photoBtns = h("div", { class: "ed-photo-btns" },
     h("button", { type: "button", class: "btn", onclick: () => camIn.click() }, icon("camera"), h("span", {}, "Prendre une photo")),
-    h("button", { type: "button", class: "btn", onclick: () => libIn.click() }, icon("image"), h("span", {}, "Photothèque")));
+    h("button", { type: "button", class: "btn", onclick: () => libIn.click() }, icon("image"), h("span", {}, "Photothèque")),
+    h("button", { type: "button", class: "btn", onclick: async () => {
+      const name = title.value.trim() || recipe.title;
+      if (!name) { title.focus(); toast("Donnez d'abord un titre à la recette."); return; }
+      const url = await suggestPhotoDialog(name);
+      if (!url) return;
+      newMainUrl = url; newMain = null;
+      preview.replaceChildren(h("img", { src: url, alt: "Photo choisie pour la recette", referrerpolicy: "no-referrer" }));
+    } }, icon("search"), h("span", {}, "Suggérer une photo")));
   const save = async () => {
     const t = title.value.trim();
     if (!t) { title.focus(); toast("Donnez un titre à la recette."); return; }
@@ -5719,6 +5802,9 @@ function openRecipeEditor(recipe) {
       if (!img) { toast("Cette photo n'a pas pu être lue : choisissez-en une autre."); return; }
       recipe.image = img;
       recipe.imageCustom = true; // photo choisie : affichée en premier, avant les photos lues
+    } else if (newMainUrl) {
+      recipe.image = newMainUrl;
+      recipe.imageCustom = true;
     }
     recipe.editedAt = Date.now();
     store.del(`zbc.progress.${recipe.id}`); // cases cochées et étape en cours ne correspondent plus
