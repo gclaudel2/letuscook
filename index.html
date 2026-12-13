@@ -1257,14 +1257,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.78.0"></script>
-<script src="extracteur.js?v=2.78.0"></script>
+<script src="config.js?v=2.78.1"></script>
+<script src="extracteur.js?v=2.78.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.78.0";
+const APP_VERSION = "2.78.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -4719,9 +4719,11 @@ function rememberSearch(q) {
 const smallImage = (u) => safeHttpUrl(u) || (typeof u === "string" && u.length <= 80000 ? safeImageUrl(u) : null) || "";
 
 /** Image (adresse ou data:) → petite vignette JPEG de 200 px au plus (≈ 10 Ko), ou "" si impossible. */
-function tinyThumb(src, side = 200) {
+function tinyThumb(src, side = 200, cors = false) {
   return new Promise((resolve) => {
     const img = new Image();
+    if (cors) img.crossOrigin = "anonymous"; // photo d'un site : lisible seulement s'il l'autorise
+    setTimeout(() => resolve(""), 15000);
     img.onload = () => {
       try {
         const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
@@ -4734,6 +4736,20 @@ function tinyThumb(src, side = 200) {
     img.onerror = () => resolve("");
     img.src = src;
   });
+}
+
+/**
+ * Vignette garantie pour les recettes récentes : toujours une petite photo intégrée (≈ 10 Ko), qui s'affiche même
+ * hors connexion et même si le site retire sa photo. Photo du téléphone : réduite ici. Photo d'un site : réduite ici
+ * si le site l'autorise, sinon par le relais (/vignette).
+ */
+async function recentThumb(src) {
+  if (!src) return "";
+  if (isDataImg(src)) return (await tinyThumb(src)) || (src.length <= 80000 ? src : "");
+  if (!safeHttpUrl(src)) return "";
+  const direct = await tinyThumb(src, 200, true);
+  if (direct) return direct;
+  try { const r = await ZBC.callRelay("/vignette", { url: src }); return isDataImg(r?.image) ? r.image : ""; } catch { return ""; }
 }
 
 /** Photos des « dernières recettes vues » (recettes lues en photo) : base IndexedDB à part, clé = celle de la vue. */
@@ -4767,22 +4783,29 @@ function rememberView(recipe, saved) {
   const bigImage = typeof copy.image === "string" && copy.image.startsWith("data:") && copy.image.length > 20000;
   if (bigImage) delete copy.image; // gardée en entier avec les pages (base IndexedDB), pas dans la petite mémoire
   if (JSON.stringify(copy).length > 200000) copy = undefined;
+  const pages = Array.isArray(recipe.photos) ? recipe.photos : [];
+  const old = store.get(RECENT_VIEWS, []).find((x) => x.key === key);
+  // photo de la fiche : sa photo, sinon la 1re page photographiée ; rien de neuf → on garde celle déjà connue
+  const src = (typeof recipe.image === "string" && recipe.image) || pages[0] || "";
+  const sameThumb = old && old.thumbOf && old.thumbOf === (isDataImg(src) ? src.length + ":" + src.slice(-64) : src) && isDataImg(old.image);
   const entry = {
-    key, title: recipe.title, site: recipe.siteName || "", image: bigImage ? "" : smallImage(recipe.image),
+    key, title: recipe.title, site: recipe.siteName || "",
+    image: sameThumb ? old.image : (bigImage || isDataImg(src) && src.length > 80000 ? "" : smallImage(src)) || old?.image || "",
+    thumbOf: sameThumb ? old.thumbOf : old?.thumbOf,
     savedId: saved ? recipe.id : undefined, at: Date.now(), recipe: copy,
   };
-  const pages = Array.isArray(recipe.photos) ? recipe.photos : [];
   if (pages.length || bigImage) {
     entry.photos = pages.length; entry.stored = true;
     RecentPhotos.put(key, { photos: pages, image: bigImage ? recipe.image : "" });
-  }
-  // grande photo : petite vignette (≈ 200 px) pour la liste des recettes récentes
-  if (bigImage) tinyThumb(recipe.image).then((t) => {
+  } else if (old?.stored) { entry.stored = true; entry.photos = old.photos; } // photos gardées d'avant : on ne les perd pas
+  // vignette intégrée (≈ 200 px) : toujours, pour que la photo s'affiche même si le site la retire ou hors connexion
+  if (src && !sameThumb) recentThumb(src).then((t) => {
     if (!t) return;
     const list = store.get(RECENT_VIEWS, []);
     const it = list.find((x) => x.key === key);
     if (!it) return;
-    it.image = t; store.set(RECENT_VIEWS, list);
+    it.image = t; it.thumbOf = isDataImg(src) ? src.length + ":" + src.slice(-64) : src;
+    store.set(RECENT_VIEWS, list);
     if ((location.hash || "#/") === "#/") renderHome();
   });
   const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key);
