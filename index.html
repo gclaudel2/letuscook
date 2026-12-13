@@ -1092,14 +1092,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.64.1"></script>
-<script src="extracteur.js?v=2.64.1"></script>
+<script src="config.js?v=2.65.0"></script>
+<script src="extracteur.js?v=2.65.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.64.1";
+const APP_VERSION = "2.65.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2454,8 +2454,58 @@ function go(hash, replace = false) {
   route();
 }
 
+/**
+ * Mémoire du défilement : chaque page de l'historique garde sa position. En revenant en arrière (bouton Retour,
+ * geste, touche retour Android), on retrouve la liste à l'endroit où on l'avait laissée. Une nouvelle page
+ * s'ouvre en haut, sauf les onglets (Accueil, Carnet, Explorer, Importer) qui reprennent là où on les avait quittés.
+ */
+const ScrollMemo = {
+  pos: new Map(),      // clé de la page d'historique → position
+  from: new Map(),     // clé → adresse de la page d'où l'on venait
+  byHash: new Map(),   // onglet → dernière position
+  key: null, hash: null,
+  TABS: new Set(["#/", "#/carnet", "#/chefs", "#/lien"]),
+  save() {
+    if (!this.key) return;
+    this.pos.set(this.key, window.scrollY);
+    if (this.TABS.has(this.hash)) this.byHash.set(this.hash, window.scrollY);
+  },
+  /** La page d'avant dans l'historique, si on y est arrivé depuis l'appli. */
+  previous() { return this.key ? this.from.get(this.key) : null; },
+};
+window.addEventListener("scroll", () => ScrollMemo.save(), { passive: true });
+
 function route() {
   const hash = location.hash || "#/";
+  ScrollMemo.save();
+  const prevHash = ScrollMemo.hash;
+  ScrollMemo.key = null; // pendant l'affichage, les « remontées en haut » ne comptent pas
+  let k = history.state && history.state.lucKey;
+  const known = !!k && ScrollMemo.pos.has(k);
+  if (!k) {
+    k = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    try { history.replaceState({ ...(history.state || {}), lucKey: k }, ""); } catch { /* */ }
+    if (prevHash && prevHash !== hash) ScrollMemo.from.set(k, prevHash);
+  }
+  routeView(hash);
+  const target = known ? ScrollMemo.pos.get(k) : ScrollMemo.TABS.has(hash) ? ScrollMemo.byHash.get(hash) || 0 : null;
+  const apply = () => { if (target != null && Math.abs(window.scrollY - target) > 2) window.scrollTo(0, target); };
+  apply();
+  requestAnimationFrame(() => {
+    apply();
+    ScrollMemo.key = history.state?.lucKey || k; ScrollMemo.hash = location.hash || "#/";
+    // images et listes qui arrivent un peu après : on recale une fois
+    setTimeout(() => { if (ScrollMemo.key === k && target != null && window.scrollY < target - 2 && document.documentElement.scrollHeight > target + 100) window.scrollTo(0, target); }, 350);
+  });
+}
+
+/** Retour : la page d'avant dans l'historique (avec sa position) si on vient de l'appli, sinon `fallback`. */
+function goBack(fallback) {
+  if (ScrollMemo.previous()) history.back();
+  else go(fallback);
+}
+
+function routeView(hash) {
   const m = /^#\/r\/(.+)$/.exec(hash);
   if (!m && hash !== "#/apercu") { // on quitte le mode cuisine
     if (Wake.wanted) Wake.disable();
@@ -5633,7 +5683,7 @@ function renderRecipe(recipe, { saved }) {
 
   /* Barre du haut */
   const toolbar = [
-    h("button", { class: "icon-btn", "aria-label": "Retour", onclick: () => go(saved ? "#/carnet" : state.returnTo || "#/") }, icon("back")),
+    h("button", { class: "icon-btn", "aria-label": "Retour", onclick: () => goBack(saved ? "#/carnet" : state.returnTo || "#/") }, icon("back")),
     h("span", { class: "spacer" }),
     h("button", { class: "icon-btn", "aria-label": "Nouveau minuteur", title: "Minuteur", onclick: () => askFreeTimer(recipe) }, icon("clock")),
     h("button", { class: "icon-btn text-size-btn", "aria-label": "Taille du texte", title: "Taille du texte", onclick: () => TextSize.cycle() }, h("span", { "aria-hidden": "true" }, "Aa")),
