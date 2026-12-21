@@ -1257,14 +1257,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.78.2"></script>
-<script src="extracteur.js?v=2.78.2"></script>
+<script src="config.js?v=2.78.3"></script>
+<script src="extracteur.js?v=2.78.3"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.78.2";
+const APP_VERSION = "2.78.3";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -7359,14 +7359,20 @@ function renderAnalysisChoice() {
   const pref = ZBC.analysisPref();
   const cur = choices.includes(pref) ? pref : ZBC.analysisMode();
   const needKey = (m) => m === "gemini" && !modes.includes("gemini");
+  const sh = sharedAiOffer();
   box.replaceChildren(...choices.map((m) => h("button", {
     type: "button", class: "an-opt", role: "radio", "aria-checked": String(m === cur),
     onclick: () => { ZBC.setAnalysisMode(m); renderAnalysisChoice(); if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome(); },
   }, h("span", { class: "an-dot", "aria-hidden": "true" }),
     h("span", { class: "an-txt" }, h("strong", {}, ANALYSIS_LABEL[m]),
-      h("span", { class: "x" }, needKey(m) ? "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite." : ANALYSIS_DESC[m])))));
-  // Clé Gemini : affichée seulement quand Gemini est choisi
+      h("span", { class: "x" }, needKey(m)
+        ? (sh ? `${sh.by} partage sa clé Gemini dans « ${sh.book} » : choisissez Gemini et cochez l'accord ci-dessous, sans rien saisir.` : "Gemini (Google) lit les écritures les plus délicates. Il demande votre propre clé Google, gratuite.")
+        : m === "gemini" && ZBC.sharedAi() ? `Avec la clé partagée par ${sh?.by || "un membre"} (carnet « ${sh?.book || ""} »).` : ANALYSIS_DESC[m])))));
+  // Clé Gemini : affichée seulement quand Gemini est choisi ; clé partagée par un carnet → rien à saisir
   $("#ai-group").hidden = cur !== "gemini";
+  const own = (() => { try { return !!localStorage.getItem(ZBC.USER_AI_KEY); } catch { return false; } })();
+  $("#ai-group .field-label").firstChild.textContent = sh && !own ? `Gemini, avec la clé partagée par ${sh.by} ` : "Gemini, avec votre clé ";
+  $("#set-ai-key").placeholder = sh && !own ? "Rien à saisir (ou collez votre propre clé)" : "Votre clé Gemini (AIza… ou AQ.…)";
 }
 
 function openSettings(section) {
@@ -7449,6 +7455,15 @@ function drawAppleAI() {
     notEligible: "Cet iPhone ne prend pas en charge Apple Intelligence (iPhone 15 Pro ou plus récent). Vous pouvez utiliser Gemini ci-dessous.",
   }[st] || "L'IA de l'iPhone demande iOS 26 et un iPhone compatible Apple Intelligence (iPhone 15 Pro ou plus récent).";
 }
+
+/** Clé Gemini partagée par un carnet (sans tenir compte de l'accord) : { by, book } ou null. */
+function sharedAiOffer() { try { return JSON.parse(localStorage.getItem(ZBC.SHARED_AI) || "null"); } catch { return null; } }
+/* L'accord pour l'IA compte tout de suite : avec une clé partagée, Gemini devient utilisable sans « Enregistrer ». */
+$("#set-ai-consent").addEventListener("change", (e) => {
+  if ($("#set-ai-key").value.trim() || !sharedAiOffer()) return; // clé personnelle : enregistrée avec le bouton, comme avant
+  try { e.target.checked ? localStorage.setItem(ZBC.USER_AI_CONSENT, "oui") : localStorage.removeItem(ZBC.USER_AI_CONSENT); } catch { /* */ }
+  drawAiStatus(); renderAnalysisChoice();
+});
 
 /* ── État de l'IA (clé Gemini personnelle) ── */
 function drawAiStatus() {
