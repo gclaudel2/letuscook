@@ -1029,6 +1029,7 @@
   .bar-center small { font-size: 12px; color: var(--muted); line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .motion-meter { display: block; width: 60%; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 3px; }
   .motion-meter span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 0.07s linear; }
+  .motion-meter span.not-flat { transform: scaleX(1) !important; background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 8px); opacity: .6; }
   .hf-btn { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; overflow: hidden; }
   .hf-btn svg { width: 20px; height: 20px; }
   .hf-btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -1257,14 +1258,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.79.0"></script>
-<script src="extracteur.js?v=2.79.0"></script>
+<script src="config.js?v=2.79.1"></script>
+<script src="extracteur.js?v=2.79.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.79.0";
+const APP_VERSION = "2.79.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2458,6 +2459,31 @@ const nativeTTS = () => !!(ZBC.APP && ZBC.APP.tts && Native);
 let ttsDone = null;
 window.LUC_ttsDone = (id) => { if (ttsDone && ttsDone.id === id) { const f = ttsDone.fn; ttsDone = null; f(); } };
 
+/**
+ * Téléphone posé à plat ? (capteur d'orientation) — le geste ne passe les étapes que dans ce cas, pour qu'un téléphone
+ * regardé en main, face à soi, ne tourne pas les pages. Sans capteur ou sans autorisation : le geste marche comme avant.
+ */
+const Flat = {
+  state: null, at: 0, started: false,
+  start() {
+    if (this.started || typeof window.DeviceOrientationEvent === "undefined") return;
+    this.started = true;
+    const listen = () => window.addEventListener("deviceorientation", (e) => this.feed(e), true);
+    if (typeof DeviceOrientationEvent.requestPermission === "function") { // iPhone : autorisation, demandée au toucher
+      DeviceOrientationEvent.requestPermission().then((r) => { if (r === "granted") listen(); else this.started = false; }).catch(() => { this.started = false; });
+    } else listen();
+  },
+  feed(e) {
+    if (e.beta == null || e.gamma == null) return;
+    const tilt = Math.max(Math.abs(e.beta), Math.abs(e.gamma)); // 0° = posé à plat, écran vers le haut
+    // un peu de marge entre les deux seuils, pour ne pas clignoter autour de la limite
+    this.state = this.state === false ? tilt < 22 : tilt < 32;
+    this.at = Date.now();
+  },
+  /** true si à plat, ou si l'on ne sait pas (pas de capteur, autorisation refusée, plus de nouvelles depuis 3 s). */
+  allows() { return this.state !== false || Date.now() - this.at > 3000; },
+};
+
 const HandsFree = {
   ctx: null,                       // fourni par le mode cuisine
   voiceOn: false, gestureOn: false, readOn: false,
@@ -2641,6 +2667,7 @@ const HandsFree = {
   /* ── geste (caméra) ── */
   async startGesture(silent = false) {
     if (!this.gestureSupported) { toast("La caméra n'est pas disponible ici."); return false; }
+    Flat.start(); // avant toute attente : l'iPhone ne demande l'accès aux capteurs que pendant le toucher
     this.stopGesture(true);
     this.gestureOn = true;
     this.refresh();
@@ -2668,6 +2695,15 @@ const HandsFree = {
     this.detector.reset();
     this.timer = setInterval(() => {
       if (!this.gestureOn || video.readyState < 2 || document.hidden) return;
+      // téléphone tenu en main (pas à plat) : on ne passe pas les étapes, le visage et la main bougent devant la caméra
+      const flat = Flat.allows();
+      const meter0 = document.getElementById("motion-meter");
+      if (meter0) meter0.classList.toggle("not-flat", !flat);
+      if (!flat) {
+        if (this.flatWas !== false) { this.flatWas = false; this.setStatus("Posez le téléphone à plat pour passer les étapes d'un geste"); }
+        this.prevGray = null; this.detector.reset(); return;
+      }
+      if (this.flatWas === false) { this.flatWas = true; this.setStatus(""); }
       c2d.drawImage(video, 0, 0, W, H);
       const px = c2d.getImageData(0, 0, W, H).data;
       const gray = new Float32Array(W * H);
