@@ -141,6 +141,59 @@
     }
   }
 
+  // ── Pages lues par le téléphone ─────────────────────────────────
+  // Certains sites (protection anti-robots, ex. Cloudflare) refusent le relais, installé chez un hébergeur, mais
+  // acceptent un vrai navigateur. Dans les apps iPhone et Android, la page est alors lue par le téléphone lui-même
+  // (vue web invisible) et la recette en est extraite ici, comme d'habitude. Les sites concernés sont retenus : la
+  // fois suivante, le téléphone les lit directement.
+  const PHONE_HOSTS_KEY = "zbc.phoneHosts";
+  const pageWaiting = new Map();
+  window.LUC_pageDone = (id, res) => { const w = pageWaiting.get(id); if (w) { pageWaiting.delete(id); w(res); } };
+  const canPhoneFetch = () => !!(APP && APP.pageFetch && window.webkit?.messageHandlers?.letuscook);
+  function phoneHosts() { try { const v = JSON.parse(localStorage.getItem(PHONE_HOSTS_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
+  function rememberPhoneHost(host) {
+    if (!host) return;
+    try { localStorage.setItem(PHONE_HOSTS_KEY, JSON.stringify([host, ...phoneHosts().filter((h) => h !== host)].slice(0, 60))); } catch { /* */ }
+  }
+  let phoneBusy = 0; const phoneQueue = [];   // 2 pages à la fois au plus (vues web invisibles)
+  function phoneFetch(url) {
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        phoneBusy++;
+        const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const end = () => { phoneBusy--; const next = phoneQueue.shift(); if (next) next(); };
+        const timer = setTimeout(() => { pageWaiting.delete(id); end(); reject(new ExtractError("FETCH_FAILED", "Le site met trop de temps à répondre.")); }, 32000);
+        pageWaiting.set(id, (res) => {
+          clearTimeout(timer); end();
+          if (res && res.ok && typeof res.html === "string" && res.html.length > 500) resolve({ html: res.html, finalUrl: res.finalUrl || url, via: "phone" });
+          else reject(new ExtractError("FETCH_FAILED", "Ce site refuse aussi la lecture depuis le téléphone."));
+        });
+        window.webkit.messageHandlers.letuscook.postMessage({ type: "fetch-page", id, url });
+      };
+      phoneBusy < 2 ? run() : phoneQueue.push(run);
+    });
+  }
+  /** Page web → { html, finalUrl } : par le relais, sinon (site qui le refuse) par le téléphone dans les apps. */
+  async function fetchPage(url) {
+    let host = ""; try { host = new URL(url).hostname; } catch { /* */ }
+    if (canPhoneFetch() && phoneHosts().includes(host)) {
+      try { return await phoneFetch(url); } catch { /* le site a peut-être changé : on retente par le relais */ }
+    }
+    try {
+      return await callWorker("/page", { url });
+    } catch (err) {
+      if (err?.code !== "FETCH_FAILED") throw err;
+      if (!canPhoneFetch()) {
+        if (/bloque|refuse/i.test(err.message || "")) err.message += " Dans l'app Let Us Cook (iPhone, Android), ces pages sont lues par le téléphone.";
+        throw err;
+      }
+      let page;
+      try { page = await phoneFetch(url); } catch { throw err; }
+      rememberPhoneHost(host);
+      return page;
+    }
+  }
+
   // ── Ingrédients : analyse + recalcul ───────────────────────────
   const UNICODE_FRACTIONS = {
     "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4",
@@ -1626,7 +1679,7 @@
     log(`Récupération de la page via le relais (${new URL(url).hostname})…`, "run");
     let page;
     try {
-      page = await callWorker("/page", { url });
+      page = await fetchPage(url);
     } catch (err) {
       log(err.message, "error");
       throw err;
@@ -1923,7 +1976,7 @@
     let lastError = null;
     for (const makeUrl of site.url) {
       try {
-        const page = await callWorker("/page", { url: makeUrl(query) });
+        const page = await fetchPage(makeUrl(query));
         const links = linksFromSearchPage(site, page.html, words);
         if (links.length) return { links, error: null };
         lastError = null; // page lue mais vide : on tente l'adresse suivante
@@ -1965,7 +2018,7 @@
     const isRecipe = (path) => (site.recipe ? site.recipe.test(path) : looksLikeRecipePath(path));
     for (const engine of SEARCH_ENGINES) {
       let page;
-      try { page = await callWorker("/page", { url: engine.url(site.host, query) }); } catch (err) {
+      try { page = await fetchPage(engine.url(site.host, query)); } catch (err) {
         if (RELAY_DOWN.includes(err.code)) throw err;
         continue;
       }
@@ -2072,7 +2125,7 @@
    */
   async function detectChefSource(input) {
     const url = parseTargetUrl(input);
-    const page = await callWorker("/page", { url });
+    const page = await fetchPage(url);
     const base = new URL(page.finalUrl || url);
     const doc = new DOMParser().parseFromString(page.html, "text/html");
     const groups = new Map();
@@ -2144,7 +2197,7 @@
       if (err.code !== "NOT_FOUND") throw err;
       linksRouteMissing = true;
       // Relais pas encore mis à jour : on lit la page entière
-      const page = await callWorker("/page", { url });
+      const page = await fetchPage(url);
       const doc = new DOMParser().parseFromString(page.html, "text/html");
       const re = new RegExp(cat.motif, "i");
       const out = new Map();
@@ -2273,16 +2326,29 @@
   let apercusMissing = false; // relais pas encore mis à jour : on attend l'analyse des pages
   /** Photos principales de plusieurs recettes, en un seul appel au relais : { url: photo } */
   async function previewImages(urls) {
-    const list = [...new Set(urls)].filter(Boolean).slice(0, 12);
-    if (!list.length || apercusMissing) return {};
-    try {
-      const { images } = await callWorker("/apercus", { urls: list });
-      Object.entries(images || {}).forEach(([u, img]) => rememberImage(u, img));
-      return images || {};
-    } catch (err) {
-      if (err.code === "NOT_FOUND") apercusMissing = true;
-      return {};
+    const all = [...new Set(urls)].filter(Boolean).slice(0, 12);
+    // sites qui refusent le relais : photo lue sur la page par le téléphone (6 au plus, 2 à la fois)
+    const hostOf = (u) => { try { return new URL(u).hostname; } catch { return ""; } };
+    const viaPhone = canPhoneFetch() ? all.filter((u) => phoneHosts().includes(hostOf(u))).slice(0, 6) : [];
+    const list = all.filter((u) => !viaPhone.includes(u));
+    const phone = Promise.all(viaPhone.map((u) => phoneFetch(u).then((page) => {
+      const m = page.html.match(/<meta[^>]+(?:property|name)=["']og:image(?::secure_url)?["'][^>]*content=["']([^"']+)["']/i)
+        || page.html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']og:image["']/i);
+      const img = m ? new URL(m[1].replace(/&amp;/g, "&"), page.finalUrl || u).toString() : "";
+      if (img) rememberImage(u, img);
+      return [u, img];
+    }).catch(() => [u, ""])));
+    let images = {};
+    if (list.length && !apercusMissing) {
+      try {
+        images = (await callWorker("/apercus", { urls: list })).images || {};
+        Object.entries(images).forEach(([u, img]) => rememberImage(u, img));
+      } catch (err) {
+        if (err.code === "NOT_FOUND") apercusMissing = true;
+      }
     }
+    for (const [u, img] of await phone) if (img) images[u] = img;
+    return images;
   }
 
   /** Recettes de chefs de l'index qui correspondent à la recherche. */
@@ -2359,7 +2425,7 @@
 
   /** Récupère et analyse une page SANS IA (pour les fiches de résultats). */
   async function analyzeUrl(url) {
-    const page = await callWorker("/page", { url });
+    const page = await fetchPage(url);
     const finalUrl = page.finalUrl || url;
     const { recipe, complete } = extractFromHtml(page.html, finalUrl);
     return { recipe, complete, finalUrl };
