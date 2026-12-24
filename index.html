@@ -48,6 +48,8 @@
     --chef-ink: #F4D58D;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -80,7 +82,7 @@
   button { cursor: pointer; }
   a { color: var(--accent); }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .wrap { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+  .wrap { --pad: 20px; max-width: 680px; margin: 0 auto; padding: 0 max(var(--pad), var(--safe-right)) 0 max(var(--pad), var(--safe-left)); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 
@@ -308,7 +310,7 @@
   .card.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
   body.selecting .card.selected .sel-mark, .card.selected .sel-mark { background: var(--accent); border-color: var(--accent); }
   body.selecting .card.selected .sel-mark svg, .card.selected .sel-mark svg { opacity: 1; }
-  .sel-bar { position: fixed; left: 0; right: 0; bottom: calc(62px + var(--safe-bottom)); z-index: 40; padding: 10px 14px 12px;
+  .sel-bar { position: fixed; left: 0; right: 0; bottom: calc(62px + var(--safe-bottom)); z-index: 40; padding: 10px max(14px, var(--safe-right)) 12px max(14px, var(--safe-left));
     background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
   .sel-top { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .sel-top strong { flex: 1; }
@@ -616,7 +618,7 @@
   html, body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* comme une app : pas de zoom de la page */
   .pv-stage { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; overflow: hidden; }
   .pv-stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transform-origin: center; will-change: transform; }
-  .pv-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) 14px 10px 20px; background: linear-gradient(rgba(0,0,0,.55), transparent); pointer-events: none; }
+  .pv-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: calc(10px + env(safe-area-inset-top)) max(14px, var(--safe-right)) 10px max(20px, var(--safe-left)); background: linear-gradient(rgba(0,0,0,.55), transparent); pointer-events: none; }
   .pv-count { font: 650 16px/1 var(--rounded); }
   .pv-close, .pv-nav { pointer-events: auto; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; }
   .pv-close svg, .pv-nav svg { width: 24px; height: 24px; }
@@ -915,7 +917,7 @@
   .btn.float-cook.stop { background: var(--surface); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex;
-    padding: 4px max(8px, env(safe-area-inset-left)) calc(4px + var(--safe-bottom));
+    padding: 4px max(8px, var(--safe-right)) calc(4px + var(--safe-bottom)) max(8px, var(--safe-left));
     background: color-mix(in srgb, var(--surface) 94%, transparent);
     -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
     border-top: 1px solid var(--line);
@@ -978,9 +980,9 @@
   .shimmer.short { width: 55%; }
   @keyframes shimmer { to { background-position: -200% 0; } }
 
-  /* ── Tablette / grand écran en paysage ───────────── */
-  @media (min-width: 900px) {
-    .wrap { max-width: 1180px; padding: 0 32px; }
+  /* ── Tablette (iPad dès le portrait) / grand écran ───────────── */
+  @media (min-width: 760px) {
+    .wrap { max-width: 1180px; --pad: 32px; }
     .results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .cards { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
     .r-image { aspect-ratio: auto; height: min(42vh, 380px); }
@@ -990,7 +992,7 @@
       overflow-y: auto; overscroll-behavior: contain; padding-right: 6px;
     }
     .recipe-cols.two .col-steps .section-title:first-child { margin-top: 0; }
-    .cook-bar { padding-left: max(24px, calc((100vw - 1180px) / 2)); padding-right: max(24px, calc((100vw - 1180px) / 2)); }
+    .cook-bar { padding-left: max(24px, var(--safe-left), calc((100vw - 1180px) / 2)); padding-right: max(24px, var(--safe-right), calc((100vw - 1180px) / 2)); }
     .bar-center small { font-size: 14px; }
   }
   /* Téléphone tenu en paysage : moins d'espace perdu en hauteur */
@@ -998,6 +1000,8 @@
     .hero { padding-top: 8px; }
     body.has-cookbar { padding-bottom: calc(76px + var(--safe-bottom)); }
     .nav-btn { width: 46px; height: 46px; }
+    /* peu de hauteur : la colonne des ingrédients défile avec la page au lieu de rester collée */
+    .recipe-cols.two .col-ing { position: static; max-height: none; overflow: visible; }
   }
 
   /* ── Barre mains libres ───────────────────────── */
@@ -1005,7 +1009,7 @@
   .cook-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     display: flex; align-items: center; gap: 6px;
-    padding: 8px max(10px, env(safe-area-inset-left)) calc(8px + var(--safe-bottom));
+    padding: 8px max(10px, var(--safe-right)) calc(8px + var(--safe-bottom)) max(10px, var(--safe-left));
     background: color-mix(in srgb, var(--surface) 94%, transparent);
     -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
     border-top: 1px solid var(--line);
@@ -1258,14 +1262,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.79.1"></script>
-<script src="extracteur.js?v=2.79.1"></script>
+<script src="config.js?v=2.80.0"></script>
+<script src="extracteur.js?v=2.80.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.79.1";
+const APP_VERSION = "2.80.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
