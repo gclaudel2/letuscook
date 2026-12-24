@@ -1003,6 +1003,43 @@
     /* peu de hauteur : la colonne des ingrédients défile avec la page au lieu de rester collée */
     .recipe-cols.two .col-ing { position: static; max-height: none; overflow: visible; }
   }
+  /* ── Mode cuisine sur tablette en paysage : ingrédients de l'étape | étape en grand | minuteurs ── */
+  .cook-focus { display: none; }
+  @media (min-width: 1000px) and (min-height: 600px) {
+    .cook-focus.on {
+      position: fixed; z-index: 25; left: 0; right: 0; top: calc(56px + var(--safe-top)); bottom: 0;
+      display: grid; grid-template-columns: minmax(220px, 2fr) minmax(0, 4.4fr) 270px; gap: 28px;
+      padding: 22px max(28px, var(--safe-right)) calc(92px + var(--safe-bottom)) max(28px, var(--safe-left)); background: var(--bg);
+    }
+    body:has(.cook-focus.on) { overflow: hidden; }
+    body:has(.cook-focus.on) .timers {
+      top: calc(56px + var(--safe-top) + 22px + 96px); bottom: auto !important; right: max(28px, var(--safe-right)); width: 252px;
+      max-height: calc(100dvh - 56px - var(--safe-top) - 72px - var(--safe-bottom) - 130px); overflow-y: auto;
+    }
+    body:has(.cook-focus.on) .toast { bottom: calc(90px + var(--safe-bottom)) !important; }
+  }
+  .cf-col { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .cf-col h2 { margin: 0 0 10px; font: 750 17px/1.2 var(--rounded); color: var(--muted); }
+  .cf-ings { list-style: none; margin: 0; padding: 0; }
+  .cf-ing { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 10px 2px; border: 0; border-bottom: 1px solid var(--line);
+    background: none; color: var(--ink); font-size: 19px; line-height: 1.35; text-align: left; }
+  .cf-ing .qty { font-weight: 750; }
+  .cf-ing.other { color: var(--muted); font-size: 16px; }
+  .cf-ing.checked { text-decoration: line-through; opacity: .5; }
+  .cf-none { color: var(--muted); font-size: 16px; margin: 0; }
+  .cf-link { margin-top: 12px; padding: 8px 0; border: 0; background: none; color: var(--accent); font: 650 15px/1.2 var(--rounded); }
+  .cf-main { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
+  .cf-num { display: flex; align-items: center; gap: 10px; color: var(--muted); font: 700 16px/1 var(--rounded); }
+  .cf-num b { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 19px; }
+  .cf-text { margin: 0; font-size: 30px; line-height: 1.45; }
+  body.ts-l .cf-text { font-size: 36px; } body.ts-xl .cf-text { font-size: 42px; }
+  body.ts-l .cf-ing { font-size: 22px; } body.ts-xl .cf-ing { font-size: 25px; }
+  .cf-text .step-qty { font-size: .7em; }
+  .cf-next { margin: 8px 0 0; color: var(--muted); font-size: 17px; line-height: 1.45; }
+  .cf-next strong { color: var(--ink); font-weight: 650; }
+  .cf-side { border-left: 1px solid var(--line); padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .cf-side .btn { margin: 0; height: 44px; }
+  body:has(.timers:not([hidden])) .cf-side .cf-none { display: none; }
 
   /* ── Barre mains libres ───────────────────────── */
   body.has-cookbar { padding-bottom: calc(96px + var(--safe-bottom)); }
@@ -1262,14 +1299,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.80.0"></script>
-<script src="extracteur.js?v=2.80.0"></script>
+<script src="config.js?v=2.81.0"></script>
+<script src="extracteur.js?v=2.81.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.80.0";
+const APP_VERSION = "2.81.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -5704,7 +5741,8 @@ const Timers = {
     if (!box) { box = h("div", { id: "timers", class: "timers", "aria-live": "polite" }); document.body.append(box); }
     const shown = this.shownChips();
     this._shownKey = [...shown].sort().join("|");
-    const inBar = this.list.filter((t) => !t.chip || !shown.has(t.chip));
+    const focus = !!document.querySelector(".cook-focus.on") && matchMedia("(min-width: 1000px) and (min-height: 600px)").matches; // tablette : colonne de tous les minuteurs
+    const inBar = focus ? this.list : this.list.filter((t) => !t.chip || !shown.has(t.chip));
     box.hidden = !inBar.length;
     const anyDone = inBar.some((t) => t.done);
     box.replaceChildren(...[
@@ -5756,6 +5794,7 @@ function paintTimerChip(el) {
   el.replaceChildren(...kids);
 }
 
+try { matchMedia("(min-width: 1000px) and (min-height: 600px)").addEventListener("change", () => Timers.render()); } catch { /* rotation de la tablette */ }
 /** Pastilles minuteur sous une étape : « ⏱ 15 min Lancer », puis le décompte et ses boutons une fois lancé. */
 function stepTimerChips(step, i, recipe) {
   const found = findDurations(step.text);
@@ -6949,6 +6988,7 @@ function renderRecipe(recipe, { saved }) {
     resetBtn.textContent = base ? `Revenir à ${base} ${base > 1 ? "personnes" : "personne"}` : "Revenir aux quantités d'origine";
     ingItems.forEach((li) => li._update(f));
     stepQtyEls.forEach(({ el, ing }) => { el.textContent = stepQtyLabel(ing, f); });
+    renderFocus();
     persist();
   }
 
@@ -6983,6 +7023,67 @@ function renderRecipe(recipe, { saved }) {
     stepButtons.push(btn);
     stepNodes.push(h("li", {}, btn, stepTimerChips(step, i, recipe)));
   });
+  /* Mode cuisine sur tablette en paysage (3 zones) */
+  let focusAll = false, focusHidden = false;
+  const cfIngTitle = h("h2", {});
+  const cfIngList = h("ul", { class: "cf-ings" });
+  const cfIngToggle = h("button", { type: "button", class: "cf-link", onclick: () => { focusAll = !focusAll; renderFocus(); } });
+  const cfNum = h("div", { class: "cf-num" });
+  const cfText = h("p", { class: "cf-text" });
+  const cfTimers = h("div", {});
+  const cfNext = h("p", { class: "cf-next" });
+  const cookFocus = h("div", { class: "cook-focus", "aria-label": "Étape en cours" },
+    h("div", { class: "cf-col" }, cfIngTitle, cfIngList, recipe.ingredients.length ? cfIngToggle : null),
+    h("div", { class: "cf-main" }, cfNum, cfText, cfTimers, cfNext,
+      h("button", { type: "button", class: "cf-link", style: "align-self:flex-start", onclick: () => { focusHidden = true; renderFocus(); } }, "Voir toute la recette")),
+    h("div", { class: "cf-side" }, h("h2", { style: "margin:0;font:750 17px/1.2 var(--rounded);color:var(--muted)" }, "Minuteurs"),
+      h("button", { type: "button", class: "btn", onclick: () => askFreeTimer(recipe) }, icon("plus"), "Minuteur"),
+      h("p", { class: "cf-none" }, "Aucun minuteur en cours.")));
+  const focusStepText = (i) => {
+    const st = recipe.steps[i], out = [];
+    let pos = 0;
+    for (const m of stepMarks[i] || []) { out.push(st.text.slice(pos, m.end), h("span", { class: "step-qty" }, stepQtyLabel(recipe.ingredients[m.idx], factor()))); pos = m.end; }
+    out.push(st.text.slice(pos));
+    return out;
+  };
+  const stepIngCache = new Map();
+  function stepIngs(i) { // ingrédients cités dans l'étape : ceux repérés avec quantité, puis ceux dont le nom apparaît
+    if (stepIngCache.has(i)) return stepIngCache.get(i);
+    const st = recipe.steps[i], folded = foldChars(st.text);
+    const out = [...new Set((stepMarks[i] || []).map((m) => m.idx))];
+    recipe.ingredients.forEach((ing, k) => {
+      if (out.includes(k) || (st.section && ing.section && ing.section !== st.section)) return;
+      try {
+        const ks = ingredientKeys(ing);
+        if ((ks.length > 1 ? ks.slice(0, -1) : ks).some((key) => new RegExp(`(?<![\\p{L}\\d])${keyPattern(key)}(?![\\p{L}])`, "u").test(folded))) out.push(k);
+      } catch { /* */ }
+    });
+    out.sort((a, b) => a - b);
+    stepIngCache.set(i, out);
+    return out;
+  }
+  function renderFocus() {
+    const i = activeStep;
+    const on = i >= 0 && i < recipe.steps.length && !focusHidden;
+    if (cookFocus.classList.contains("on") !== on) { cookFocus.classList.toggle("on", on); requestAnimationFrame(() => Timers.render()); }
+    if (!on) return;
+    const mine = stepIngs(i);
+    const shown = focusAll ? recipe.ingredients.map((_, k) => k) : mine;
+    cfIngTitle.textContent = focusAll ? "Tous les ingrédients" : "Pour cette étape";
+    cfIngToggle.textContent = focusAll ? "‹ Seulement cette étape" : "Tous les ingrédients ›";
+    cfIngList.replaceChildren(...(shown.length ? shown.map((k) => {
+      const txt = ingItems[k]?.querySelector(".txt");
+      return h("li", {}, h("button", { type: "button", class: `cf-ing${focusAll && !mine.includes(k) ? " other" : ""}${checked.has(k) ? " checked" : ""}`,
+        "aria-pressed": String(checked.has(k)), onclick: () => { ingItems[k].querySelector("input").click(); renderFocus(); } },
+        h("span", {}, h("span", { class: "qty" }, txt?.querySelector(".qty")?.textContent || ""), txt?.lastChild?.textContent || "")));
+    }) : [h("li", {}, h("p", { class: "cf-none" }, "Aucun ingrédient cité dans cette étape."))]));
+    cfNum.replaceChildren(h("b", {}, String(i + 1)), `Étape ${i + 1} sur ${recipe.steps.length}${recipe.steps[i].section ? ` · ${recipe.steps[i].section}` : ""}`);
+    cfText.replaceChildren(...focusStepText(i));
+    cfTimers.replaceChildren(...[stepTimerChips(recipe.steps[i], i, recipe)].filter(Boolean));
+    const nx = recipe.steps[i + 1];
+    cfNext.replaceChildren(...(nx ? [h("strong", {}, "Ensuite : "), nx.text] : ["C'est la dernière étape."]));
+  }
+
   let syncStartBtn = () => {};
   function setActive(i, scroll = true) {
     const before = activeStep;
@@ -6998,6 +7099,8 @@ function renderRecipe(recipe, { saved }) {
     });
     persist();
     if (scroll && i >= 0) stepButtons[i].scrollIntoView({ behavior: "smooth", block: "center" });
+    if (scroll || i < 0) focusHidden = false; // une nouvelle étape revient en grand
+    renderFocus();
     refreshBar();
     if (scroll && i >= 0) HandsFree.speak(stepSpeech(i));
     if (HandsFree.readOn && i + 1 < recipe.steps.length) Voice.prefetch(stepSpeech(i + 1));
@@ -7143,7 +7246,7 @@ function renderRecipe(recipe, { saved }) {
     footer,
   ].filter(Boolean);
 
-  if (recipe.steps.length) { content.push(cookBar, floatCook); cookBarAnchor = stepsTitle; }
+  if (recipe.steps.length) { content.push(cookFocus, cookBar, floatCook); cookBarAnchor = stepsTitle; }
   cookStarted = activeStep >= 0;
   setView(toolbar.filter(Boolean), content);
   document.body.classList.toggle("has-cookbar", recipe.steps.length > 0 && cookStarted);
