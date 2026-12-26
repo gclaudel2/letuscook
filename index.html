@@ -1031,6 +1031,7 @@
   .cf-none { color: var(--muted); font-size: 16px; margin: 0; }
   .cf-link { margin-top: 12px; padding: 8px 0; border: 0; background: none; color: var(--accent); font: 650 15px/1.2 var(--rounded); }
   .cf-main { display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; }
+  .cf-main > .start-cook { width: 100%; margin: 0 0 6px; flex: none; }
   .cf-num { display: flex; align-items: center; gap: 10px; color: var(--muted); font: 700 16px/1 var(--rounded); }
   .cf-num b { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 19px; }
   .cf-text { margin: 0; font-size: 30px; line-height: 1.45; }
@@ -1301,14 +1302,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.81.1"></script>
-<script src="extracteur.js?v=2.81.1"></script>
+<script src="config.js?v=2.81.2"></script>
+<script src="extracteur.js?v=2.81.2"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.81.1";
+const APP_VERSION = "2.81.2";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -7034,9 +7035,10 @@ function renderRecipe(recipe, { saved }) {
   const cfText = h("p", { class: "cf-text" });
   const cfTimers = h("div", {});
   const cfNext = h("p", { class: "cf-next" });
+  const cfStop = h("button", { type: "button", class: "btn primary start-cook", onclick: () => startCookBtn.click() }); // Arrêter de cuisiner, toujours à portée
   const cookFocus = h("div", { class: "cook-focus", "aria-label": "Étape en cours" },
     h("div", { class: "cf-col" }, cfIngTitle, cfIngList, recipe.ingredients.length ? cfIngToggle : null),
-    h("div", { class: "cf-main" }, cfNum, cfText, cfTimers, cfNext,
+    h("div", { class: "cf-main" }, cfStop, cfNum, cfText, cfTimers, cfNext,
       h("button", { type: "button", class: "cf-link", style: "align-self:flex-start", onclick: () => { focusHidden = true; renderFocus(); } }, "Voir toute la recette")),
     h("div", { class: "cf-side" }, h("h2", { style: "margin:0;font:750 17px/1.2 var(--rounded);color:var(--muted)" }, "Minuteurs"),
       h("button", { type: "button", class: "btn", onclick: () => askFreeTimer(recipe) }, icon("plus"), "Minuteur"),
@@ -7210,7 +7212,7 @@ function renderRecipe(recipe, { saved }) {
   } });
   const floatCook = h("button", { type: "button", class: "btn primary start-cook float-cook", tabindex: "-1", onclick: () => startCookBtn.click() });
   syncStartBtn = () => {
-    for (const b of [startCookBtn, floatCook]) {
+    for (const b of [startCookBtn, floatCook, cfStop]) {
       b.classList.toggle("stop", activeStep >= 0);
       b.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
     }
