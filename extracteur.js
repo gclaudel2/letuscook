@@ -27,13 +27,15 @@
     try { return localStorage.getItem(USER_AI_CONSENT) === "oui" ? (localStorage.getItem(USER_AI_KEY) || "").trim() : ""; } catch { return ""; }
   }
   // Clé Gemini partagée par un membre d'un carnet partagé : la clé reste sur le relais, on présente seulement
-  // ses identifiants du carnet (jamais la clé). Utilisée seulement sans clé personnelle, et avec l'accord IA coché.
-  const SHARED_AI = "zbc.sharedAi";
+  // ses identifiants du carnet (jamais la clé). Utilisée automatiquement sans clé personnelle, sauf si le membre
+  // a choisi « Ne pas utiliser cette clé » (SHARED_AI_OFF = id du carnet refusé).
+  const SHARED_AI = "zbc.sharedAi", SHARED_AI_OFF = "zbc.sharedAiOff";
   function sharedAi() {
     try {
-      if (localStorage.getItem(USER_AI_CONSENT) !== "oui" || userAiKey()) return null;
+      if (userAiKey()) return null;
       const v = JSON.parse(localStorage.getItem(SHARED_AI) || "null");
-      return v && v.id && v.token ? v : null;
+      if (!v || !v.id || !v.token || localStorage.getItem(SHARED_AI_OFF) === v.id) return null;
+      return v;
     } catch { return null; }
   }
   const noAI = () => !userAiKey() && !sharedAi();
@@ -2435,7 +2437,7 @@
   async function checkUserAiKey(key) { return callWorker("/cle", {}, { userKey: String(key || "").trim() }); }
 
   window.ZBC = {
-    CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey, SHARED_AI, sharedAi,
+    CONFIG, WORKER_URL_KEY, getWorkerUrl, callWorker, ExtractError, APP, USER_AI_KEY, USER_AI_CONSENT, userAiKey, checkUserAiKey, SHARED_AI, SHARED_AI_OFF, sharedAi,
     analysisModes, analysisMode, setAnalysisMode, analysisPref, appleRecipeFrom, aiToRecipe, splitSteps, localPairing,
     get LOCAL_PAIRING() { return localPairingReady(); },
     geminiPairing,
