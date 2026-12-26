@@ -1303,14 +1303,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.82.0"></script>
-<script src="extracteur.js?v=2.82.0"></script>
+<script src="config.js?v=2.82.1"></script>
+<script src="extracteur.js?v=2.82.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.82.0";
+const APP_VERSION = "2.82.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -7224,16 +7224,20 @@ function renderRecipe(recipe, { saved }) {
       b.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
     }
   };
-  // Bouton passé au-dessus de l'écran : il reste accessible, collé sous la barre du haut
+  // Bouton hors de l'écran (au-dessus ou plus bas dans la fiche) : il reste accessible, collé sous la barre du haut
   const placeFloat = () => {
-    if (!startCookBtn.isConnected) return window.removeEventListener("scroll", placeFloat);
+    if (!startCookBtn.isConnected) { window.removeEventListener("scroll", placeFloat); window.removeEventListener("resize", placeFloat); return; }
     const top = Math.round($("#topbar").getBoundingClientRect().bottom);
-    const hidden = startCookBtn.getBoundingClientRect().bottom < top;
+    const lowBar = [$("#cook-bar"), $("#tabbar")].find((el) => el && !el.hidden && el.offsetParent !== null && el.getBoundingClientRect().height);
+    const bottom = lowBar ? lowBar.getBoundingClientRect().top : window.innerHeight;
+    const r = startCookBtn.getBoundingClientRect();
+    const hidden = r.bottom < top || r.top > bottom - 8;
     floatCook.style.top = `${top}px`;
     floatCook.classList.toggle("on", hidden);
     floatCook.tabIndex = hidden ? 0 : -1;
   };
   window.addEventListener("scroll", placeFloat, { passive: true });
+  window.addEventListener("resize", placeFloat, { passive: true });
   requestAnimationFrame(placeFloat);
   syncStartBtn();
   const ingCol = recipe.ingredients.length ? h("div", { class: "col-ing" },
@@ -7253,7 +7257,7 @@ function renderRecipe(recipe, { saved }) {
       if (ingCol.isConnected) placeStart.shown = true;
       if (wide.matches) { if (startCookBtn.parentNode !== stepsCol) stepsCol.prepend(startCookBtn); }
       else if (startCookBtn.parentNode !== ingCol) ingCol.append(startCookBtn);
-      placeFloat();
+      if (startCookBtn.isConnected) placeFloat(); // (avant d'être dans la page, placeFloat se désabonnerait)
     };
     placeStart();
     try { wide.addEventListener("change", placeStart); } catch { /* */ }
