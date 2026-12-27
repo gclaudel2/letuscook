@@ -543,6 +543,28 @@
   .po-box .progress { display: block; height: 8px; border-radius: 8px; background: var(--line); overflow: hidden; }
   .po-box .progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
   .po-spin { margin: 0 auto; }
+  /* Lecture d'une recette : écran entier, avec les étapes */
+  .read-screen { position: fixed; inset: 0; z-index: 80; overflow-y: auto; display: flex; background: var(--bg);
+    padding: calc(28px + var(--safe-top)) max(24px, var(--safe-right)) calc(24px + var(--safe-bottom)) max(24px, var(--safe-left)); }
+  .rs-box { width: min(100%, 440px); margin: auto; display: flex; flex-direction: column; gap: 18px; min-height: min(100%, 560px); }
+  .rs-box h2 { margin: 0; font: var(--head-w) 30px/1.15 var(--head); }
+  .rs-box h2:focus { outline: none; }
+  .rs-src { margin: -8px 0 0; color: var(--muted); font-size: 17px; overflow-wrap: anywhere; }
+  .rs-box .progress { display: block; height: 8px; flex: none; border-radius: 8px; background: var(--line); overflow: hidden; }
+  .rs-box .progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .4s ease; }
+  .rs-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 16px; font-size: 18px; line-height: 1.35; }
+  .rs-steps li { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+  .rs-steps .dot { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; }
+  .rs-steps .dot svg { width: 16px; height: 16px; }
+  .rs-steps li.now, .rs-steps li.ok { color: var(--ink); }
+  .rs-steps li.now { font-weight: 650; }
+  .rs-steps li.now .dot { border-color: var(--line); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  .rs-steps li.ok .dot { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .rs-time, .rs-err { margin: 0; font-size: 16px; line-height: 1.45; }
+  .rs-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rs-err { font-size: 18px; }
+  .rs-acts { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .rs-acts .btn { width: 100%; margin: 0; }
   .edit-recipe { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 6px; color: var(--accent); font-weight: 650; font-size: 15px; }
   .edit-recipe svg { width: 16px; height: 16px; }
   @media (max-width: 430px) { .bl-word { display: none; } }
@@ -1331,14 +1353,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.84.1"></script>
-<script src="extracteur.js?v=2.84.1"></script>
+<script src="config.js?v=2.85.0"></script>
+<script src="extracteur.js?v=2.85.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.84.1";
+const APP_VERSION = "2.85.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1846,7 +1868,7 @@ window.LUC_openBook = (bookId) => {
 /* Lecture en cours : chaque lecture a son numéro. Un nouveau partage remplace la lecture d'avant (même bloquée) ;
  * le résultat d'une lecture remplacée est ignoré. */
 let currentRun = 0, runOverlay = null;
-const logOf = (run) => (...a) => { if (run === currentRun) pushLog(...a); };
+const logOf = (run, ov) => (...a) => { if (run === currentRun) { pushLog(...a); ov?.step(a[0]); } };
 /** Contenu partagé vers l'app : on arrête la lecture d'avant et on ferme ce qui cacherait la nouvelle. */
 function makeRoomForShare() {
   currentRun++;
@@ -3443,8 +3465,11 @@ async function runExtraction(raw) {
   const mode = ZBC.analysisMode(), run = ++currentRun;
   Object.assign(state, { loading: true, log: [], lastUrlMode: mode, lastPhotos: null, lastPhotoMode: null, ocrText: "" });
   renderHome();
+  const ov = readingScreen("link", hostOf(url));
   try {
-    const { recipe, warnings } = await ZBC.extractRecipe(url, logOf(run), { ai: mode });
+    const { recipe, warnings } = await ZBC.extractRecipe(url, logOf(run, ov), { ai: mode });
+    if (run !== currentRun) return;
+    await ov.done();
     if (run !== currentRun) return;
     state.preview = recipe;
     state.previewWarnings = warnings;
@@ -3457,6 +3482,10 @@ async function runExtraction(raw) {
     state.loading = false;
     state.lastError = err.message || "Échec de l'extraction.";
     renderHome();
+    const other = otherReading(mode);
+    ov.fail(state.lastError, [["Réessayer", () => runExtraction(raw), true],
+      other && [`Réessayer avec ${readingName(other)}`, () => { ZBC.setAnalysisMode(other); runExtraction(raw); }],
+      ["Ouvrir la page d'origine", () => window.open(url, "_blank", "noopener")]]);
   }
 }
 
@@ -3576,13 +3605,16 @@ async function runPhotoExtraction(files, forceMode) {
   const mode = forceMode || ZBC.analysisMode(), run = ++currentRun; // none, apple ou gemini
   Object.assign(state, { loading: true, loadingPhoto: true, log: [], lastError: "", ocrText: "", lastPhotos: files, lastPhotoMode: mode, lastUrlMode: null });
   renderHome();
+  const ov = readingScreen("photo", files.length > 1 ? `${files.length} photos` : "1 photo");
   // les photos d'abord, avant la lecture : elles sont gardées quoi qu'il arrive ensuite
   const photos = await photosOf(files);
   const image = (files[0] && await photoThumb(files[0])) || photos[0];
   if (run !== currentRun) return;
   state.keptPhotos = { image, photos };
   try {
-    const { recipe, warnings, text } = await photosToRecipe(files, mode, logOf(run));
+    const { recipe, warnings, text } = await photosToRecipe(files, mode, logOf(run, ov));
+    if (run !== currentRun) return;
+    await ov.done();
     if (run !== currentRun) return;
     state.ocrText = text;
     recipe.image = image;
@@ -3597,6 +3629,10 @@ async function runPhotoExtraction(files, forceMode) {
     if (run !== currentRun) return;
     Object.assign(state, { loading: false, loadingPhoto: false, ocrText: err.ocrText || state.ocrText, lastError: err.message || "La lecture de la photo a échoué." });
     renderHome();
+    const other = otherReading(mode);
+    ov.fail(state.lastError, [["Réessayer", () => runPhotoExtraction(files, mode), true],
+      other && [`Réessayer avec ${readingName(other)}`, () => runPhotoExtraction(files, other)],
+      photos.length && ["Garder la photo et écrire la recette", keepPhotoOnly]]);
   }
 }
 
@@ -3684,14 +3720,17 @@ async function runTextExtraction(text, files = []) {
   const mode = ZBC.analysisMode(), run = ++currentRun;
   Object.assign(state, { loading: true, loadingText: true, log: [], lastError: "", ocrText: "", lastPhotos: null, lastText: text, lastUrlMode: null });
   renderHome();
+  const ov = readingScreen("text", files.length ? "Texte et image" : "");
   try {
-    const { recipe, warnings } = await textToRecipe(text, mode, logOf(run));
+    const { recipe, warnings } = await textToRecipe(text, mode, logOf(run, ov));
     recipe.extractedAt = recipe.extractedAt || new Date().toISOString();
     if (files.length) { // images jointes : toujours gardées avec la fiche
       recipe.photos = await photosOf(files);
       recipe.image = (await photoThumb(files[0])) || recipe.photos[0];
       if (!recipe.photos.length) warnings.push("L'image n'a pas pu être gardée avec la recette.");
     }
+    if (run !== currentRun) return;
+    await ov.done();
     if (run !== currentRun) return;
     state.textPhotos = [];
     const w = finishPhotoRecipe(recipe, warnings);
@@ -3702,6 +3741,7 @@ async function runTextExtraction(text, files = []) {
     if (run !== currentRun) return;
     Object.assign(state, { loading: false, loadingText: false, lastError: err.message || "L'analyse du texte a échoué." });
     renderHome();
+    ov.fail(state.lastError, [["Réessayer", () => runTextExtraction(text, files), true]]);
   }
 }
 
@@ -4087,6 +4127,76 @@ function progressOverlay(title, subtitle = "") {
     close,
   };
 }
+/* Écran « Je lis votre recette » : d'où vient la recette, ce qui est fait, ce qui reste. Même écran pour un lien, un
+ * partage, une photo et un texte. L'avancement suit les vrais messages du moteur de lecture. */
+const READ_STEPS = {
+  link: ["Ouverture de la page", "Lecture des ingrédients et des étapes", "Création de la fiche"],
+  photo: ["Préparation de la photo", "Lecture de la photo", "Création de la fiche"],
+  text: ["Texte reçu", "Lecture des ingrédients et des étapes", "Création de la fiche"],
+};
+const READ_LATER = { link: "certaines pages sont plus longues à lire", photo: "une photo demande souvent 10 à 40 s", text: "l'IA demande souvent 5 à 30 s" };
+const READ_MARKS = [ // message du moteur → étape atteinte
+  [/^(?:Page reçue|Recherche des données|Lecture du texte|Lecture de la photo|Lecture par|Analyse par|Module|Préparation de la lecture|Essai)/i, 1],
+  [/^(?:Terminé|Texte lu|Mise en forme|Recette (?:extraite|lue|découpée|mise en forme|partielle))/i, 2],
+];
+function readingScreen(kind, source) {
+  const run = currentRun, t0 = Date.now(), names = READ_STEPS[kind];
+  const bar = h("span", { style: "width:6%" });
+  const prog = h("span", { class: "progress", role: "progressbar", "aria-label": "Avancement", "aria-valuemin": "0", "aria-valuemax": "100" }, bar);
+  const items = names.map((n) => h("li", {}, h("span", { class: "dot", "aria-hidden": "true" }), h("span", {}, n)));
+  const time = h("p", { class: "rs-time" });
+  const live = h("p", { class: "sr-only", role: "status" });
+  const acts = h("div", { class: "rs-acts" }, h("button", { type: "button", class: "btn", onclick: () => cancel() }, "Annuler"));
+  const title = h("h2", { tabindex: "-1" }, "Je lis votre recette");
+  const box = h("div", { class: "rs-box" }, title, source && h("p", { class: "rs-src" }, source), prog, h("ol", { class: "rs-steps" }, items), time, live, acts);
+  const el = h("div", { class: "read-screen", role: "dialog", "aria-modal": "true", "aria-label": "Lecture de la recette" }, box);
+  let at = -1, p = 6, closed = false;
+  const FLOOR = [6, 35, 80, 100], CEIL = [33, 78, 96, 100];
+  const width = (v) => { p = Math.max(p, v); bar.style.width = `${p}%`; prog.setAttribute("aria-valuenow", String(Math.round(p))); };
+  const to = (n) => {
+    if (n <= at) return;
+    at = n;
+    items.forEach((li, i) => { li.className = i < n ? "ok" : i === n ? "now" : ""; li.firstChild.replaceChildren(...(i < n ? [icon("check")] : [])); });
+    width(FLOOR[n]);
+    live.textContent = names[n] || "Recette prête";
+  };
+  const tick = () => {
+    width(p + (CEIL[Math.max(0, at)] - p) * 0.06);
+    const s = Math.round((Date.now() - t0) / 1000);
+    time.textContent = s < 2 ? "" : s < 20 ? `${s} s` : `${s} s · ${READ_LATER[kind]}`;
+  };
+  const timer = setInterval(tick, 500);
+  const close = () => { if (closed) return; closed = true; clearInterval(timer); el.remove(); ScrollLock.unlock(); if (runOverlay === api) runOverlay = null; };
+  const cancel = () => {
+    if (run === currentRun) currentRun++; // le résultat, s'il arrive, est ignoré
+    Object.assign(state, { loading: false, loadingPhoto: false, loadingText: false, log: [] });
+    close();
+    if (/^(#\/?|#\/lien)?$/.test(location.hash)) renderHome();
+  };
+  const api = {
+    step: (msg) => { for (const [re, n] of READ_MARKS) if (re.test(String(msg || ""))) to(n); },
+    to,
+    done: async () => { clearInterval(timer); to(3); await new Promise((ok) => setTimeout(ok, 350)); close(); },
+    /** Échec : le même écran dit pourquoi et quoi faire. actions = [libellé, fonction, principal] */
+    fail: (message, actions = []) => {
+      clearInterval(timer);
+      title.textContent = "Recette non lue";
+      prog.remove(); time.remove(); live.remove(); box.querySelector(".rs-steps").replaceWith(h("p", { class: "rs-err", role: "alert" }, message));
+      acts.replaceChildren(...actions.filter(Boolean).map(([label, fn, primary]) => h("button", { type: "button", class: `btn${primary ? " primary" : ""}`, onclick: () => { close(); fn(); } }, label)),
+        h("button", { type: "button", class: "btn", onclick: close }, "Fermer"));
+      title.focus({ preventScroll: true });
+    },
+    close,
+  };
+  document.body.append(el);
+  ScrollLock.lock();
+  to(0);
+  title.focus({ preventScroll: true });
+  return (runOverlay = api);
+}
+/** Autre lecture possible après un échec (IA du téléphone, sinon Gemini). */
+const otherReading = (mode) => { const o = ZBC.analysisModes().filter((m) => m !== mode); return o.find((m) => m === "apple") || o.find((m) => m === "gemini") || null; };
+const readingName = (m) => (m === "gemini" ? "Gemini" : `l'${LOCAL_AI}`);
 const normSpaceUI = (t) => String(t || "").replace(/\s+/g, " ").trim();
 
 /* ════════════ Changement d'adresse : le carnet suit l'appli ════════════ */
@@ -4531,20 +4641,22 @@ function openResult(res) {
 async function openWithProgress(url, title) {
   if (state.loading) return;
   state.loading = true;
-  const run = ++currentRun, ov = runOverlay = progressOverlay("Préparation de la recette…", title || "");
+  const run = ++currentRun, ov = readingScreen("link", [title, hostOf(url)].filter(Boolean).join(" · "));
   try {
-    const { recipe, warnings } = await ZBC.extractRecipe(url, () => ov.step(), { ai: ZBC.analysisMode() });
+    const { recipe, warnings } = await ZBC.extractRecipe(url, (m) => ov.step(m), { ai: ZBC.analysisMode() });
     if (run !== currentRun) return;
     state.preview = recipe;
     state.previewWarnings = warnings;
     store.del("zbc.progress.apercu");
-    state.loading = false;
     await ov.done();
+    if (run !== currentRun) return;
+    state.loading = false;
     go("#/apercu");
   } catch (err) {
     if (run !== currentRun) return;
     state.loading = false;
     ov.fail(err.message || "La recette n'a pas pu être lue.", [
+      ["Réessayer", () => openWithProgress(url, title), true],
       ["Ouvrir la page d'origine", () => window.open(url, "_blank", "noopener")],
     ]);
   }
@@ -6589,11 +6701,11 @@ function reanalyzePhotos(recipe, saved) {
 async function runReanalysis(recipe, saved, mode, opts = {}) {
   if (state.loading) return;
   state.loading = true;
-  const run = ++currentRun, ov = runOverlay = progressOverlay("Lecture de la photo…", `Avec : ${ANALYSIS_LABEL[mode]}`);
+  const run = ++currentRun, ov = readingScreen("photo", `Avec : ${ANALYSIS_LABEL[mode]}`);
   try {
     const files = opts.files || PageFiles.get(recipe)
       || await Promise.all(recipe.photos.map(async (u, i) => new File([await (await fetch(u)).blob()], `photo-${i + 1}.jpg`, { type: "image/jpeg" })));
-    const { recipe: fresh, warnings } = await photosToRecipe(files, mode, () => ov.step());
+    const { recipe: fresh, warnings } = await photosToRecipe(files, mode, (m) => ov.step(m));
     if (run !== currentRun) return;
     finishPhotoRecipe(fresh, warnings);
     if (saved && !recipe.original) recipe.original = JSON.parse(JSON.stringify(editFields(recipe)));
@@ -6613,7 +6725,7 @@ async function runReanalysis(recipe, saved, mode, opts = {}) {
   } catch (err) {
     if (run !== currentRun) return;
     state.loading = false;
-    ov.fail(err.message || "La photo n'a pas pu être relue.", [["Essayer une autre lecture", () => reanalyzePhotos(recipe, saved), true]], "Lecture impossible");
+    ov.fail(err.message || "La photo n'a pas pu être relue.", [["Essayer une autre lecture", () => reanalyzePhotos(recipe, saved), true]]);
   }
 }
 
