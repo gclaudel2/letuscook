@@ -1600,6 +1600,14 @@
     const candidates = findJsonLdRecipes(doc);
     const bestNode = candidates.length ? pickBestCandidate(candidates) : null;
     let recipe = bestNode ? jsonLdToRecipe(bestNode, sourceUrl, meta) : null;
+    // Certains sites (ex. papillesetpupilles.fr) mettent dans schema.org de simples mots-clés (« Carottes », « Chorizo »)
+    // au lieu des vraies lignes d'ingrédients : sans aucune quantité, on préfère la liste écrite dans la page.
+    let weakIngredients = null;
+    if (recipe && recipe.ingredients.length >= 2 && recipe.ingredients.every((i) => i.quantity == null && !i.unit)) {
+      weakIngredients = recipe.ingredients;
+      recipe = { ...recipe, ingredients: [] };
+      log("Données structurées : ingrédients sans quantités, lecture de la liste de la page", "warn");
+    }
     if (isComplete(recipe)) log(`Données structurées trouvées : ${counts(recipe)}`, "ok");
     else if (recipe) log(`Données structurées incomplètes (${counts(recipe)})`, "warn");
     else log("Pas de données structurées sur cette page", "info");
@@ -1615,6 +1623,7 @@
       } else {
         log("Recette non reconnue dans le texte", "info");
       }
+      if (weakIngredients && recipe && !recipe.ingredients.length) recipe = { ...recipe, ingredients: weakIngredients }; // mieux que rien
     }
     if (recipe && !recipe.difficulty) {
       try { recipe.difficulty = findDifficultyInPage(doc); } catch { /* facultatif */ }
