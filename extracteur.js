@@ -715,8 +715,22 @@
   function extractHeuristic(doc, sourceUrl, meta) {
     const d = doc.cloneNode(true);
     d.querySelectorAll(NOISE + ',[class*="comment" i],[id*="comment" i],[class*="menu" i],[class*="navigation" i],[class*="paywall" i],[class*="offre" i],[class*="emploi" i],[class*="job" i]').forEach((el) => el.remove());
-    const root = d.body;
+    let root = d.body;
     if (!root) return null;
+    // Recette encadrée par un intertitre « Ingrédients » puis « Préparation » : on lit seulement le bloc qui contient
+    // les deux (le corps de l'article), pas les encadrés du site autour (« Sur le vif », compteurs Pinterest…).
+    try {
+      const isHead = (el, re) => { const t = normSpace(el.textContent); return t.length > 0 && t.length <= 60 && re.test(t) && !hasQty(t); };
+      const heads = [...root.querySelectorAll("h2, h3, h4, h5, h6, p, strong, b")];
+      const ingH = heads.find((el) => isHead(el, ING_HEADING));
+      const stepH = ingH && heads.find((el) => (ingH.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && !ingH.contains(el)
+        && isHead(el, STEP_HEADING) && !ING_HEADING.test(el.textContent));
+      if (stepH) {
+        let box = ingH.parentElement;
+        while (box && !box.contains(stepH)) box = box.parentElement;
+        if (box && box !== root && normSpace(box.textContent).length >= 200) root = box;
+      }
+    } catch { /* lecture de toute la page */ }
 
     // 1. Parcours des blocs dans l'ordre du document
     const BLOCKS = "h1, h2, h3, h4, h5, h6, p, ul, ol, div";
