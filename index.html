@@ -462,7 +462,7 @@
   /* Choix dans une fenêtre : une ligne par choix (libellés longs : « Synchroniser maintenant », noms de carnets) ;
      deux colonnes seulement pour les libellés courts (Partager, Inviter). Le texte passe à la ligne entre deux mots, jamais au milieu. */
   .share-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 14px; }
-  .write-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - var(--safe-top) - max(var(--safe-bottom), var(--kb, 0px)) - 20px); display: flex; flex-direction: column; }
+  .write-dlg { width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - max(var(--safe-top), var(--vvt, 0px)) - max(var(--safe-bottom), var(--kb, 0px)) - 20px); display: flex; flex-direction: column; }
   .write-dlg[open] { display: flex; }
   .wz-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .wz-top h2 { margin: 0; }
@@ -543,7 +543,7 @@
   .kg-err:empty { display: none; }
   .note-steps { margin: 0 0 14px; padding-left: 1.3em; line-height: 1.45; }
   .note-steps li { margin: 4px 0; }
-  .note-dlg { max-height: min(88vh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)); overflow-y: auto; }
+  .note-dlg { max-height: min(88vh, calc(100dvh - max(var(--safe-top), var(--vvt, 0px)) - max(var(--safe-bottom), var(--kb, 0px)) - 24px)); overflow-y: auto; }
   .note-list { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; }
   .note-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .note-item.off { opacity: 0.45; }
@@ -910,7 +910,6 @@
   .filter:disabled { opacity: .4; }
   .faim-actions { display: flex; gap: 10px; flex: none; margin: 0; padding: 12px 0 0; background: var(--bg); border-top: 1px solid var(--line); }
   /* « Donne-moi faim » : titre et boutons fixes, seul le contenu défile (sans barre visible) ; dans la zone visible de l'iPhone */
-  .faim-dlg { inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px); }
   .faim-dlg[open] { display: flex; flex-direction: column; overflow: hidden; }
   .faim-dlg .faim-head, .faim-dlg .faim-dots { flex: none; }
   .faim-dlg .faim-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 12px; }
@@ -921,6 +920,11 @@
     .faim-tiles.compact .faim-emoji { font-size: 22px; }
     .faim-tile strong { font-size: 16px; }
     .faim-tile > span:not(.faim-emoji) { overflow-wrap: normal; }
+  }
+  @media (max-width: 350px) { /* très petits écrans : emoji au-dessus du texte */
+    .faim-tiles.compact .faim-tile { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .faim-tiles.compact .faim-tile small { overflow-wrap: anywhere; font-size: 12px; }
+    .ed-photo-btns .btn span { font-size: 11.5px; letter-spacing: -.02em; }
   }
   .faim-dlg { background-clip: padding-box; }
   .faim-actions .btn { flex: 1; margin: 0; padding: 0 12px; white-space: nowrap; font-size: 17px; }
@@ -1160,8 +1164,8 @@
 
   /* fenêtres : jamais sous l'encoche / la Dynamic Island ni sous la barre d'accueil de l'iPhone */
   dialog {
-    inset: var(--safe-top) 0 max(var(--safe-bottom), var(--kb, 0px)) 0;
-    width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - var(--safe-top) - max(var(--safe-bottom), var(--kb, 0px)) - 24px); padding: 22px;
+    inset: max(var(--safe-top), var(--vvt, 0px)) 0 max(var(--safe-bottom), var(--kb, 0px)) 0;
+    width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - max(var(--safe-top), var(--vvt, 0px)) - max(var(--safe-bottom), var(--kb, 0px)) - 24px); padding: 22px;
     border: 0; border-radius: 22px; background: var(--bg); color: var(--ink);
   }
   dialog { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -1201,6 +1205,21 @@
   body:not(.has-tabbar) #settings.sheet { height: 100dvh; }
   body.settings-open { overflow: hidden; }
   #settings-title:focus { outline: none; }
+  /* Clavier ouvert : les barres du bas ne prennent plus de place, et la page peut défiler assez haut */
+  body.kb-open .tabbar, body.kb-open .cook-bar, body.kb-open .timers, body.kb-open .sel-bar { visibility: hidden; pointer-events: none; }
+  body.kb-open #app { padding-bottom: calc(var(--kb, 0px) + 24px); }
+  body.kb-open #settings.sheet { top: var(--vvt, 0px); height: var(--vvh) !important; }
+  body.kb-open .toast { bottom: calc(var(--kb, 0px) + 14px) !important; }
+  body.kb-open .wz-area { min-height: 90px; }
+  /* Boutons toujours visibles en bas d'une longue fenêtre */
+  .dlg-foot { position: sticky; bottom: -22px; z-index: 2; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin: 16px -22px -22px; padding: 12px 22px 18px; background: var(--bg); border-top: 1px solid var(--line); }
+  .dlg-foot .btn { margin: 0; width: 100%; }
+  #settings:has(.site.editing) .dlg-foot { display: none; } /* ajout d'un site : un seul « Enregistrer » à l'écran, le sien */
+  .dlg-foot > [hidden] + .btn { grid-column: 1 / -1; }
+  dialog > .toast { bottom: calc(max(var(--kb, 0px), var(--safe-bottom)) + 96px) !important; z-index: 5; } /* au-dessus des boutons */
+  .kg-dlg .dlg-foot { display: flex; }
+  body.kb-open .kg-dlg .dlg-foot { flex-direction: row-reverse; } /* clavier ouvert : une seule ligne de boutons */
+  body.kb-open .dlg-foot { padding: 8px 22px 10px; }
   dialog h2 { margin: 0 0 4px; font: var(--head-w) 26px/1.1 var(--head); }
   dialog .group { margin-top: 20px; }
   dialog .group p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
@@ -1365,38 +1384,93 @@ window.applyTheme = function (name) {
     </div>
     </section>
     <p class="version" id="settings-version"></p>
-    <div class="actions">
-      <button class="btn ghost" value="cancel" formnovalidate>Annuler</button>
+    <div class="dlg-foot">
+      <button class="btn" value="cancel" formnovalidate>Annuler</button>
       <button class="btn primary" value="save" style="margin-top:0">Enregistrer</button>
     </div>
   </form>
 </dialog>
 
-<script src="config.js?v=2.87.0"></script>
-<script src="extracteur.js?v=2.87.0"></script>
+<script src="config.js?v=2.88.0"></script>
+<script src="extracteur.js?v=2.88.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.87.0";
+const APP_VERSION = "2.88.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
 const EMBEDDED = location.protocol === "letuscook:" || location.hostname === "appassets.androidplatform.net";
 
-/* Clavier ouvert (iPhone, Android) : les fenêtres se placent au-dessus du clavier au lieu d'être poussées vers le haut,
-   sous l'encoche ; le champ touché reste visible dans la fenêtre. */
-if (window.visualViewport) {
-  const vv = window.visualViewport;
-  const kb = () => document.documentElement.style.setProperty("--kb", `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
-  vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb);
-  document.addEventListener("focusin", (e) => {
-    const el = e.target;
-    if (!el.closest?.("dialog") || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
-    setTimeout(() => { kb(); el.scrollIntoView({ block: "nearest" }); }, 350);
-  });
-}
+/* Clavier ouvert (iPhone, iPad, Android), partout dans l'appli : le champ touché ET ses boutons remontent au-dessus.
+   iPhone : le clavier passe par-dessus la page (visualViewport rétrécit) ; Android : la page elle-même rétrécit.
+   --kb : hauteur cachée par le clavier ; --vvt / --vvh : haut et hauteur de la partie visible. */
+const Keyboard = {
+  TYPES: /^(?:text|search|url|email|tel|number|password)$/,
+  full: new Map(), // hauteur de la page sans clavier, par largeur (portrait, paysage)
+  timers: [], open: false,
+  typing(el) { return !!el && ((el.tagName === "INPUT" && this.TYPES.test(el.type)) || el.tagName === "TEXTAREA" || el.isContentEditable); },
+  measure() {
+    const vv = window.visualViewport, root = document.documentElement.style;
+    const top = vv ? Math.max(0, vv.offsetTop) : 0, height = vv ? vv.height : window.innerHeight;
+    const kb = Math.max(0, Math.round(window.innerHeight - height - top));
+    const typing = this.typing(document.activeElement);
+    if (!typing) this.full.set(window.innerWidth, window.innerHeight);
+    const shrunk = (this.full.get(window.innerWidth) || window.innerHeight) - window.innerHeight;
+    this.open = typing && (kb > 100 || shrunk > 100);
+    root.setProperty("--kb", `${kb}px`); root.setProperty("--vvt", `${Math.round(top)}px`); root.setProperty("--vvh", `${Math.round(height)}px`);
+    document.body?.classList.toggle("kb-open", this.open);
+    return { top, bottom: top + height };
+  },
+  /** Le champ avec ses boutons (« Lire la recette », « Créer »…) si tout tient dans la partie visible, sinon le champ seul. */
+  block(el, room) {
+    let best = el;
+    for (let p = el.parentElement; p && p !== document.body && !p.matches("dialog, main, #app"); p = p.parentElement) {
+      if (p.getBoundingClientRect().height > room) break;
+      if (p.querySelector("button, a.btn")) { best = p; if (p.querySelector(".btn")) break; } else if (best === el) best = p; // au moins le champ et son titre
+    }
+    return best;
+  },
+  reveal() {
+    const el = document.activeElement;
+    if (!this.typing(el)) return;
+    const view = this.measure();
+    if (!this.open) return;
+    const boxes = [];
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (p !== document.body && p !== document.documentElement && /auto|scroll/.test(getComputedStyle(p).overflowY)) boxes.push(p);
+      if (p.tagName === "DIALOG") break;
+    }
+    const dlg = el.closest("dialog");
+    const inside = (b) => { const r = b.getBoundingClientRect(); return [Math.max(view.top, r.top), Math.min(view.bottom, r.bottom)]; };
+    let lo = view.top, hi = view.bottom;
+    if (boxes.length) [lo, hi] = inside(boxes[0]);
+    if (!dlg) lo = Math.max(lo, $("#topbar")?.getBoundingClientRect().bottom || 0);
+    const foot = dlg?.querySelector(".dlg-foot"); // boutons collés en bas de la fenêtre
+    if (foot && !foot.contains(el)) hi = Math.min(hi, foot.getBoundingClientRect().top);
+    const gap = 10, r = this.block(el, hi - lo - 2 * gap).getBoundingClientRect();
+    let by = 0;
+    if (r.bottom > hi - gap) by = r.bottom - hi + gap;
+    if (r.top - by < lo + gap) by = r.top - lo - gap;
+    if (Math.abs(by) < 2) return;
+    if (boxes.length) boxes[0].scrollBy({ top: by }); else window.scrollBy({ top: by });
+  },
+  soon(...ms) { this.timers.forEach(clearTimeout); this.timers = ms.map((t) => setTimeout(() => this.reveal(), t)); },
+  start() {
+    const vv = window.visualViewport;
+    const changed = () => { this.measure(); if (this.open) this.soon(60, 300); };
+    if (vv) { vv.addEventListener("resize", changed); vv.addEventListener("scroll", () => this.measure()); }
+    window.addEventListener("resize", changed);
+    document.addEventListener("focusin", (e) => { this.measure(); if (this.typing(e.target)) this.soon(120, 400, 750); });
+    document.addEventListener("focusout", () => setTimeout(() => this.measure(), 60));
+    // l'utilisateur fait défiler lui-même : on n'y touche plus
+    document.addEventListener("touchmove", () => this.timers.forEach(clearTimeout), { passive: true });
+    this.measure();
+  },
+};
+Keyboard.start();
 const LOCAL_AI = ANDROID ? "IA du téléphone" : "IA de l'iPhone";
 const APP_LABEL = ANDROID ? " · app Android" : " · app iPhone";
 /* Lecture des recettes (photo ou page) : choisie dans Réglages › Intelligence artificielle, rappelée dans l'onglet Importer */
@@ -1539,9 +1613,17 @@ function icon(name, filled = false) {
   return svg;
 }
 
+let toastEl = null;
 let toastTimer;
 function toast(message) {
-  const el = $("#toast");
+  const el = toastEl ||= $("#toast");
+  // une fenêtre ouverte passe devant toute la page : le message s'affiche dedans, sinon on ne le verrait pas
+  const host = [...document.querySelectorAll("dialog[open]")].filter((d) => { try { return d.matches(":modal"); } catch { return false; } }).pop() || document.body;
+  if (el.parentElement !== host) {
+    host.append(el);
+    if (host !== document.body) host.addEventListener("close", () => document.body.append(el), { once: true });
+    void el.offsetWidth; // l'apparition en douceur marche aussi juste après le déplacement
+  }
   el.textContent = message;
   el.classList.add("show");
   clearTimeout(toastTimer);
@@ -3200,7 +3282,7 @@ function renderExtractPanel() {
     const head = h("button", { type: "button", class: "imp-head", "aria-expanded": String(state.importOpen === id), "aria-controls": `imp-${id}`, onclick: () => {
       state.importOpen = state.importOpen === id ? "none" : id;
       rows.forEach((x) => x.sync());
-      if (state.importOpen === id) { field.focus({ preventScroll: true }); el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+      if (state.importOpen === id) { field.focus({ preventScroll: true }); if (!Keyboard.open) el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
     } }, rowHead(ic, title, sub, "down"));
     const el = h("div", { class: "imp-row" }, head, bodyEl);
     rows.push({ sync: () => { const on = state.importOpen === id; bodyEl.hidden = !on; head.setAttribute("aria-expanded", String(on)); } });
@@ -3222,7 +3304,7 @@ function renderExtractPanel() {
     h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la dans le champ (appui long › Coller).")
   ], textArea);
   const writeRow = h("div", { class: "imp-row" }, h("button", { type: "button", class: "imp-head", disabled: state.loading, onclick: openWriteWizard },
-    rowHead(PEN_ICON(), state.writeDraft ? "Reprendre ma recette" : "Écrire une recette", state.writeDraft ? "Votre brouillon est gardé" : "Titre, ingrédients puis étapes", "")));
+    rowHead(PEN_ICON(), "Écrire une recette", "Titre, ingrédients puis étapes", "")));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
@@ -3250,7 +3332,7 @@ function renderExtractPanel() {
 
 /* ════════════ Écrire une recette : assistant en 3 étapes ════════════ */
 /* 1. titre, photo, personnes, temps · 2. ingrédients · 3. étapes. On écrit au kilomètre (lignes, virgules ou phrases) :
- * l'appli découpe ingrédients et étapes, puis crée la vraie fiche. Le brouillon reste en mémoire si on ferme la fenêtre. */
+ * l'appli découpe ingrédients et étapes, puis crée la vraie fiche. Annuler efface tout : la fois suivante repart de zéro. */
 const PEN_ICON = () => lineIcon('<path d="M12 36l3-10 17-17 7 7-17 17z"/><path d="M28 13l7 7"/><path d="M12 36l10-3"/><path d="M10 41h28"/>');
 
 /** « 200 g de farine, 3 œufs ; sel » → ["200 g de farine", "3 œufs", "sel"] (virgules hors parenthèses, pas 1,5). */
@@ -3294,9 +3376,14 @@ function writtenSteps(text) {
 }
 
 function openWriteWizard() {
-  const d = state.writeDraft || (state.writeDraft = { step: 1, title: "", servings: 4, prep: "", cook: "", ings: "", steps: "", photoFile: null, photoUrl: "" });
+  const d = { step: 1, title: "", servings: 4, prep: "", cook: "", ings: "", steps: "", photoFile: null, photoUrl: "" }; // toujours une page blanche
   const dlg = h("dialog", { class: "share-dlg write-dlg", "aria-labelledby": "write-title" });
   const close = () => dlg.close();
+  /** Annuler, croix, touche Échap : rien n'est gardé. On demande seulement si du texte ou une photo serait perdu. */
+  const cancel = () => {
+    if ((d.ings.trim() || d.steps.trim() || d.photoFile || d.photoUrl) && !confirm("Abandonner cette recette ? Ce que vous avez écrit sera effacé.")) return;
+    close();
+  };
   const draw = () => {
     const bar = h("div", { class: "wz-bar", "aria-hidden": "true" }, [1, 2, 3].map((i) => h("span", { class: i <= d.step ? "on" : "" })));
     const label = ["Titre, photo et personnes", "Ingrédients", "Étapes"][d.step - 1];
@@ -3365,7 +3452,6 @@ function openWriteWizard() {
           if (img) { recipe.image = img; recipe.imageCustom = true; }
         } else if (d.photoUrl) { recipe.image = d.photoUrl; recipe.imageCustom = true; }
         const saved = await saveRecipe(recipe, bookId);
-        state.writeDraft = null;
         close();
         go(`#/r/${encodeURIComponent(saved.id)}`);
       } catch (err) {
@@ -3373,19 +3459,20 @@ function openWriteWizard() {
         toast(err?.message || "La fiche n'a pas pu être créée.");
       }
     };
-    const back = h("button", { type: "button", class: "btn", onclick: () => { if (d.step > 1) { d.step--; draw(); } else close(); } }, d.step > 1 ? "Retour" : "Annuler");
+    const back = h("button", { type: "button", class: "btn", onclick: () => { if (d.step > 1) { d.step--; draw(); } else cancel(); } }, d.step > 1 ? "Retour" : "Annuler");
     const fwd = h("button", { type: "button", class: "btn primary" }, d.step < 3 ? (d.step === 1 ? "Suivant : ingrédients" : "Suivant : étapes") : "Créer la fiche");
     fwd.addEventListener("click", () => { if (d.step < 3) { if (next()) { d.step++; draw(); } } else finish(fwd); });
     dlg.replaceChildren(
       h("div", { class: "wz-top" }, h("h2", { id: "write-title", tabindex: "-1" }, "Écrire une recette"),
-        h("button", { type: "button", class: "icon-btn", "aria-label": "Fermer (le brouillon est gardé)", onclick: close }, icon("close"))),
+        h("button", { type: "button", class: "icon-btn", "aria-label": "Fermer sans enregistrer", onclick: cancel }, icon("close"))),
       bar,
       h("p", { class: "wz-step" }, `${d.step} sur 3 · ${label}`),
       h("div", { class: "wz-body" }, ...body),
       h("div", { class: "wz-nav" }, back, fwd));
   };
   draw();
-  dlg.addEventListener("close", () => { dlg.remove(); if (location.hash === "#/lien") renderHome(); }); // « Commencer » devient « Reprendre ma recette »
+  dlg.addEventListener("cancel", (e) => { e.preventDefault(); cancel(); });
+  dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
 }
@@ -3999,7 +4086,7 @@ function openNoteImport(text, files) {
   });
   const books = Books.list();
   const bookSel = books.length > 1 ? h("select", { class: "input" }, books.map((b) => h("option", { value: b.id, selected: b.id === Books.current() }, b.name))) : null;
-  const go1 = h("button", { type: "button", class: "btn primary", style: "width:100%" });
+  const go1 = h("button", { type: "button", class: "btn primary" });
   const count = () => { const n = rows.filter((r) => r.on.checked).length; go1.textContent = n ? `Créer ${n} fiche${n > 1 ? "s" : ""}` : "Aucune fiche cochée"; go1.disabled = !n; };
   const nRec = items.filter((x) => !x.join).length;
   const dlg = h("dialog", { class: "share-dlg note-dlg", "aria-labelledby": "note-title" },
@@ -4007,8 +4094,7 @@ function openNoteImport(text, files) {
     h("p", { class: "dlg-note" }, "Décochez ce qui n'est pas une recette. Le titre peut rester vide : il sera lu dans la recette."),
     h("ul", { class: "note-list" }, rows.map((r) => r.el)),
     bookSel && h("div", { class: "group" }, h("label", { class: "field-label" }, "Enregistrer dans"), bookSel),
-    go1,
-    h("button", { type: "button", class: "btn ghost", style: "width:100%;margin-top:6px", onclick: () => dlg.close() }, "Annuler"));
+    h("div", { class: "dlg-foot" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "Annuler"), go1));
   go1.addEventListener("click", () => {
     // photos « suite de la précédente » rattachées à la photo du dessus
     const jobs = [];
@@ -7001,9 +7087,9 @@ function openRecipeEditor(recipe) {
     h("p", { class: "hint" }, "Ex. « 200 g de farine » : les quantités suivront le nombre de personnes."),
     field("Étapes, une par ligne", steps),
     h("div", { class: "group" }, h("span", { class: "field-label" }, "Photo de la recette"), preview, photoBtns, camIn, libIn),
-    h("button", { type: "button", class: "btn primary", style: "width:100%", onclick: save }, "Enregistrer les modifications"),
     restore,
-    h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: close }, "Annuler"));
+    h("div", { class: "dlg-foot" }, h("button", { type: "button", class: "btn", onclick: close }, "Annuler"),
+      h("button", { type: "button", class: "btn primary", onclick: save }, "Enregistrer")));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
@@ -8035,7 +8121,7 @@ function openKeyGuide() {
       acts = [btn("Retour", () => to(3))];
     }
     const head = h("h2", { id: "kg-title", tabindex: "-1" }, title);
-    const main = h("div", {}, body), foot = h("div", { class: "kg-acts" }, acts);
+    const main = h("div", {}, body), foot = h("div", { class: "kg-acts dlg-foot" }, acts);
     dlg.replaceChildren(h("div", { class: "kg-dots", "aria-hidden": "true" }, [1, 2, 3, 4].map((n) => h("span", { class: n <= step ? "on" : "" }))),
       h("p", { class: "kg-count" }, `Étape ${step} sur 4`), head, main, foot);
     dlg.scrollTop = 0;
