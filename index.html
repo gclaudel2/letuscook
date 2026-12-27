@@ -505,6 +505,23 @@
   @media (max-width: 340px) { .share-opts.two { grid-template-columns: minmax(0, 1fr); } }
   .share-opt { width: 100%; min-width: 0; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 8px 14px; white-space: normal; text-align: left; line-height: 1.2; text-decoration: none; color: var(--ink); }
   .share-dlg h2:focus { outline: none; }
+  .kg-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+  .kg-dots span { flex: 1; height: 5px; border-radius: 5px; background: var(--line); }
+  .kg-dots .on { background: var(--accent); }
+  .kg-dlg p { margin: 10px 0 0; font-size: 17px; line-height: 1.45; }
+  .kg-dlg .kg-count, .kg-dlg .kg-small { color: var(--muted); font-size: 15px; }
+  .kg-dlg .kg-count { margin: 0 0 4px; }
+  .kg-dlg h2:focus { outline: none; }
+  .kg-list { margin: 12px 0 0; padding-left: 1.4em; font-size: 17px; line-height: 1.45; }
+  .kg-list li { margin: 8px 0; }
+  .kg-pic { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--muted); font-size: 14px; }
+  .kg-pic b { padding: 9px 18px; border-radius: 999px; background: #185FA5; color: #fff; font-size: 15px; outline: 3px solid var(--accent); outline-offset: 4px; }
+  .kg-pic svg { width: 22px; height: 22px; }
+  .kg-dlg a.btn { text-decoration: none; }
+  .kg-acts { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+  .kg-acts .btn { width: 100%; margin: 0; }
+  .kg-err { color: var(--ink); font-weight: 600; }
+  .kg-err:empty { display: none; }
   .note-steps { margin: 0 0 14px; padding-left: 1.3em; line-height: 1.45; }
   .note-steps li { margin: 4px 0; }
   .note-dlg { max-height: min(88vh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 24px)); overflow-y: auto; }
@@ -917,11 +934,14 @@
   .see-more { display: block; margin: 14px auto 0; }
   .start-cook { margin-top: 18px; gap: 8px; }
   .start-cook.stop { background: transparent; color: var(--ink); border-color: var(--line); }
-  /* copie flottante sous la barre du haut, quand le bouton est passé au-dessus de l'écran */
-  .btn.float-cook { position: fixed; left: 50%; z-index: 9; margin: 8px 0 0; width: calc(100% - 32px); max-width: 420px; height: 46px; padding: 0 20px; font-size: 16px; white-space: nowrap;
-    opacity: 0; pointer-events: none; transform: translate(-50%, -10px); transition: opacity .2s ease, transform .2s ease; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
-  .btn.float-cook.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+  /* copie collée sous la barre du haut, sur toute la largeur : aucun texte ne passe entre les deux */
+  .btn.float-cook { position: fixed; left: 0; right: 0; z-index: 9; margin: 0; width: 100%; height: 48px; padding: 0 max(20px, var(--safe-right)) 0 max(20px, var(--safe-left)); font-size: 16px; white-space: nowrap;
+    border-width: 0 0 1px; border-radius: 0; opacity: 0; visibility: hidden; pointer-events: none; }
+  .btn.float-cook.on { opacity: 1; visibility: visible; pointer-events: auto; }
   .btn.float-cook.stop { background: var(--surface); }
+  .col-ing > .start-cook.stop, .col-steps > .start-cook.stop { display: none; } /* en cuisine, « Arrêter » est collé en haut : pas de doublon dans la page */
+  .topbar #btn-wake { width: 40px; min-width: 40px; height: 40px; padding: 0; flex: none; }
+  #btn-wake.on { background: var(--accent); color: var(--accent-ink); }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex;
     padding: 4px max(8px, var(--safe-right)) calc(4px + var(--safe-bottom)) max(8px, var(--safe-left));
@@ -995,7 +1015,7 @@
     .r-image { aspect-ratio: auto; height: min(42vh, 380px); }
     .recipe-cols.two { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; gap: 40px; align-items: start; }
     .recipe-cols.two .col-ing {
-      position: sticky; top: 72px; max-height: calc(100vh - 72px - 110px - var(--safe-bottom));
+      position: sticky; top: calc(116px + var(--safe-top)); max-height: calc(100vh - 116px - 110px - var(--safe-top) - var(--safe-bottom)); /* sous la barre du haut et le bouton collé */
       overflow-y: auto; overscroll-behavior: contain; padding-right: 6px;
     }
     .recipe-cols.two .col-steps .section-title:first-child { margin-top: 0; }
@@ -1236,6 +1256,7 @@ window.applyTheme = function (name) {
     <div class="group" id="analysis-group">
       <span class="field-label">Lecture des photos et des pages</span>
       <div class="analysis-choice" id="set-analysis" role="radiogroup" aria-label="Lecture des photos et des pages"></div>
+      <button type="button" class="btn" id="btn-key-guide" style="width:100%;margin-top:12px">Ajouter ma clé Gemini, pas à pas</button>
     </div>
     <div class="group" id="apple-ai-group" hidden>
       <span class="field-label">IA de l'iPhone</span>
@@ -1310,14 +1331,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.83.0"></script>
-<script src="extracteur.js?v=2.83.0"></script>
+<script src="config.js?v=2.84.0"></script>
+<script src="extracteur.js?v=2.84.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.83.0";
+const APP_VERSION = "2.84.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2216,7 +2237,9 @@ const Native = (() => {
 const Wake = {
   supported: !!Native || "wakeLock" in navigator,
   wanted: false,
-  userOff: false, // coupé à la main dans la barre du mode cuisine : on ne le rallume pas tout seul pour cette recette
+  userOff: false, // coupé à la main (soleil de la barre du haut) : on ne le rallume pas tout seul pour cette recette
+  manual: false,  // allumé à la main : il le reste après « Arrêter de cuisiner », jusqu'à ce qu'on quitte la fiche
+  page: "",       // fiche affichée (voir renderRecipe)
   sentinel: null,
   async enable(silent = false) {
     this.wanted = true;
@@ -2225,14 +2248,18 @@ const Wake = {
       this.sentinel = await navigator.wakeLock.request("screen");
       this.sentinel.addEventListener("release", () => { this.sentinel = null; refreshWakeButton(); });
     } catch (err) {
-      this.wanted = false;
+      this.wanted = false; this.manual = false;
       if (!silent) toast("L'écran ne peut pas rester allumé ici.");
       console.warn(err);
     }
     refreshWakeButton();
   },
+  toggle() {
+    if (this.wanted) { this.userOff = true; this.disable(); }
+    else { this.userOff = false; this.manual = true; this.enable(); }
+  },
   async disable() {
-    this.wanted = false;
+    this.wanted = false; this.manual = false;
     if (Native) Native.post({ type: "wake", on: false });
     const s = this.sentinel;
     this.sentinel = null;
@@ -6905,6 +6932,8 @@ function renderRecipe(recipe, { saved }) {
   if (saved && recipe.unseen) { delete recipe.unseen; DB.put(recipe).catch(() => {}); } // vue : plus « Nouveau »
   const progressKey = `zbc.progress.${saved ? recipe.id : "apercu"}`;
   Wake.userOff = false;
+  if (Wake.wanted && Wake.page && Wake.page !== progressKey && !Wake.page.endsWith(".apercu")) Wake.disable(); // autre fiche ouverte directement
+  Wake.page = progressKey;
   if (ZBC.splitSteps && Array.isArray(recipe.steps)) { // une seule étape géante → plusieurs étapes à suivre
     const ns = ZBC.splitSteps(recipe.steps);
     if (ns.length !== recipe.steps.length) { recipe.steps = ns; store.del(progressKey); if (saved) touchRecipe(recipe).catch(() => {}); }
@@ -6920,6 +6949,7 @@ function renderRecipe(recipe, { saved }) {
   const toolbar = [
     h("button", { class: "icon-btn", "aria-label": "Retour", onclick: () => goBack(saved ? "#/carnet" : state.returnTo || "#/") }, icon("back")),
     h("span", { class: "spacer" }),
+    Wake.supported && h("button", { class: "icon-btn", id: "btn-wake", type: "button", "aria-label": "Garder l'écran allumé", "aria-pressed": "false", onclick: () => Wake.toggle() }, icon("sun")),
     h("button", { class: "icon-btn", "aria-label": "Nouveau minuteur", title: "Minuteur", onclick: () => askFreeTimer(recipe) }, icon("clock")),
     h("button", { class: "icon-btn text-size-btn", "aria-label": "Taille du texte", title: "Taille du texte", onclick: () => TextSize.cycle() }, h("span", { "aria-hidden": "true" }, "Aa")),
     h("button", { class: "icon-btn", "aria-label": "Partager la recette", onclick: () => openShare(recipe, () => ({ servings, f: factor() })) }, icon("share")),
@@ -7196,15 +7226,11 @@ function renderRecipe(recipe, { saved }) {
     else if (await HandsFree.startGesture() && !Wake.wanted && Wake.supported) Wake.enable(true);
   } }, icon("hand"));
   const readBtn = h("button", { class: "hf-btn", type: "button", "aria-label": "Lire les étapes à voix haute", onclick: () => HandsFree.toggleRead() }, icon("volume"));
-  const wakeBtn = Wake.supported ? h("button", { class: "hf-btn", id: "btn-wake", type: "button", "aria-label": "Garder l'écran allumé", "aria-pressed": "false", onclick: () => {
-    if (Wake.wanted) { Wake.userOff = true; Wake.disable(); }
-    else { Wake.userOff = false; Wake.enable(); }
-  } }, icon("sun")) : null;
   const meter = h("span", { class: "motion-meter", "aria-hidden": "true" }, h("span", { id: "motion-meter" }));
   const cookBar = h("div", { class: "cook-bar", id: "cook-bar", role: "toolbar", "aria-label": "Navigation dans les étapes" },
     barPrev,
     h("div", { class: "bar-center", "aria-live": "polite" }, barLabel, barStatus, meter),
-    wakeBtn, micBtn, handBtn, readBtn,
+    micBtn, handBtn, readBtn,
     barNext);
   function refreshBar() {
     updateCookBarVisibility();
@@ -7263,7 +7289,7 @@ function renderRecipe(recipe, { saved }) {
     if (HandsFree.gestureOn) HandsFree.stopGesture();
     if (HandsFree.readOn) HandsFree.toggleRead();
     HandsFree.setStatus("");
-    if (Wake.wanted) Wake.disable();
+    if (Wake.wanted && !Wake.manual) Wake.disable(); // allumé à la main : il reste allumé
     setActive(-1, false);
     updateCookBarVisibility();
   } });
@@ -7273,18 +7299,18 @@ function renderRecipe(recipe, { saved }) {
       b.classList.toggle("stop", activeStep >= 0);
       b.replaceChildren(...(activeStep >= 0 ? [icon("close"), "Arrêter de cuisiner"] : [icon("next"), "Commencer à cuisiner"]));
     }
+    if (startCookBtn.isConnected) requestAnimationFrame(placeFloat);
   };
-  // Bouton hors de l'écran (au-dessus ou plus bas dans la fiche) : il reste accessible, collé sous la barre du haut
+  // Bouton collé sous la barre du haut : « Commencer » une fois le vrai bouton dépassé, « Arrêter » pendant toute la cuisine
   const placeFloat = () => {
     if (!startCookBtn.isConnected) { window.removeEventListener("scroll", placeFloat); window.removeEventListener("resize", placeFloat); return; }
-    const top = Math.round($("#topbar").getBoundingClientRect().bottom);
-    const lowBar = [$("#cook-bar"), $("#tabbar")].find((el) => el && !el.hidden && el.offsetParent !== null && el.getBoundingClientRect().height);
-    const bottom = lowBar ? lowBar.getBoundingClientRect().top : window.innerHeight;
-    const r = startCookBtn.getBoundingClientRect();
-    const hidden = r.bottom < top || r.top > bottom - 8;
+    const top = Math.floor($("#topbar").getBoundingClientRect().bottom);
+    const focusShown = cookFocus.getClientRects().length > 0; // tablette en paysage : le bouton est déjà dans la colonne centrale
+    const on = !focusShown && (activeStep >= 0 || startCookBtn.getBoundingClientRect().bottom <= top + floatCook.offsetHeight);
     floatCook.style.top = `${top}px`;
-    floatCook.classList.toggle("on", hidden);
-    floatCook.tabIndex = hidden ? 0 : -1;
+    floatCook.classList.toggle("on", on);
+    floatCook.tabIndex = on ? 0 : -1;
+    floatCook.setAttribute("aria-hidden", String(!on));
   };
   window.addEventListener("scroll", placeFloat, { passive: true });
   window.addEventListener("resize", placeFloat, { passive: true });
@@ -7590,6 +7616,7 @@ function renderAnalysisChoice() {
         : m === "gemini" && ZBC.sharedAi() ? `Avec la clé partagée par ${sh?.by || "un membre"} (carnet « ${sh?.book || ""} »).` : ANALYSIS_DESC[m])))));
   // Clé Gemini : affichée seulement quand Gemini est choisi ; clé partagée par un carnet → rien à saisir
   $("#ai-group").hidden = cur !== "gemini";
+  $("#btn-key-guide").hidden = !!ZBC.userAiKey(); // clé déjà en service : le guide ne sert plus
   const own = (() => { try { return !!localStorage.getItem(ZBC.USER_AI_KEY); } catch { return false; } })();
   $("#ai-group .field-label").firstChild.textContent = sh && !own ? `Gemini, avec la clé partagée par ${sh.by} ` : "Gemini, avec votre clé ";
   const viaShared = !!(sh && !own && !$("#set-ai-key").value.trim());
@@ -7696,6 +7723,115 @@ $("#btn-shared-off").addEventListener("click", () => {
   drawAiStatus(); renderAnalysisChoice();
 });
 $("#set-ai-key").addEventListener("input", () => renderAnalysisChoice()); // votre propre clé : l'accord réapparaît
+
+/* ── Guide pas à pas : créer sa clé Gemini chez Google et la coller ici ── */
+const KEY_PAGE = "https://aistudio.google.com/apikey";
+/** Texte du presse-papiers : par l'app (iPhone, Android), sinon par le navigateur. null si la lecture n'est pas possible. */
+async function readClipboardText() {
+  if (Native && ZBC.APP && ZBC.APP.pasteText) {
+    return new Promise((ok) => {
+      const t = setTimeout(() => ok(null), 20000); // l'iPhone peut demander l'autorisation de coller
+      window.LUC_pasteText = (txt) => { clearTimeout(t); ok(typeof txt === "string" ? txt : ""); };
+      Native.post({ type: "paste-text" });
+    });
+  }
+  try { return await navigator.clipboard.readText(); } catch { return null; }
+}
+const findGeminiKey = (txt) => (/(?:AIza[\w-]{30,}|AQ\.[\w.-]{20,})/.exec(String(txt || "")) || [""])[0];
+function openKeyGuide() {
+  let step = 1, key = "", agreed = $("#set-ai-consent").checked, run = 0;
+  const dlg = h("dialog", { class: "kg-dlg", "aria-labelledby": "kg-title" });
+  const close = () => dlg.close();
+  const btn = (label, onclick, primary) => h("button", { type: "button", class: `btn${primary ? " primary" : ""}`, onclick }, label);
+  const to = (n) => { step = n; draw(); };
+  const later = () => btn("Plus tard", close);
+  function draw() {
+    const mine = ++run;
+    const err = h("p", { class: "kg-err", role: "alert" });
+    let title, body, acts;
+    if (step === 1) {
+      title = "Une clé, à quoi ça sert ?";
+      body = [h("p", {}, "Avec une clé Gemini, Let Us Cook lit aussi les recettes difficiles : pages compliquées et recettes écrites à la main."),
+        h("p", {}, "La clé est un code gratuit que Google vous donne. Il vous faut :"),
+        h("ul", { class: "kg-list" }, h("li", {}, "un compte Google (celui de Gmail ou de YouTube)"), h("li", {}, "avoir 18 ans"), h("li", {}, "environ 3 minutes")),
+        h("p", { class: "kg-small" }, "Aucune carte bancaire n'est nécessaire. Si Google propose d'activer la facturation, ne le faites pas.")];
+      acts = [btn("C'est parti", () => to(2), true), later()];
+    } else if (step === 2) {
+      title = "Créez votre clé chez Google";
+      body = [h("ol", { class: "kg-list" },
+          h("li", {}, "Ouvrez la page de Google avec le bouton ci-dessous et connectez-vous."),
+          h("li", {}, "Si Google le demande, acceptez les conditions."),
+          h("li", {}, "Touchez « Créer une clé API ». Si une clé est déjà dans la liste, vous pouvez la prendre."),
+          h("li", {}, "Touchez l'icône pour copier la clé, puis revenez ici.")),
+        h("div", { class: "kg-pic", "aria-hidden": "true" }, "Sur la page de Google", h("b", {}, "Créer une clé API"), h("span", { style: "display:flex;align-items:center;gap:8px" }, "AQ.Ab8R…", icon("copy")))];
+      acts = [h("a", { class: "btn primary", href: KEY_PAGE, target: "_blank", rel: "noopener" }, "Ouvrir la page de Google"), btn("J'ai copié ma clé", () => to(3)), btn("Retour", () => to(1))];
+    } else if (step === 3) {
+      title = "Collez votre clé";
+      const input = h("input", { class: "input", type: "text", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", "aria-label": "Votre clé Gemini", placeholder: "La clé commence par AIza ou AQ.", value: key,
+        oninput: (e) => { key = e.target.value.trim(); err.textContent = ""; } });
+      const consent = h("input", { type: "checkbox", checked: agreed, onchange: (e) => { agreed = e.target.checked; err.textContent = ""; } });
+      const paste = async () => {
+        err.textContent = "";
+        const txt = await readClipboardText();
+        if (mine !== run || !dlg.open) return;
+        const k = findGeminiKey(txt);
+        if (k) { key = k; input.value = k; return; }
+        if (txt === null) { err.textContent = "Touchez longuement le champ, puis « Coller »."; input.focus(); }
+        else err.textContent = "Ce qui est copié n'est pas une clé Gemini. Retournez sur la page de Google et touchez l'icône pour copier la clé.";
+      };
+      body = [h("div", { class: "kg-acts", style: "margin:14px 0 10px" }, h("button", { type: "button", class: "btn", onclick: paste }, icon("paste"), "Coller ma clé")), input,
+        h("label", { class: "ai-consent" }, consent, h("span", {}, "J'accepte que, quand j'utilise l'IA, le texte des pages de recettes, mes photos de recettes et les étapes à lire soient envoyés à ", h("strong", {}, "Google (Gemini)"), " avec ma clé, via le relais Let Us Cook qui ne les conserve pas.")),
+        h("p", { class: "kg-small" }, "Avec une clé gratuite, Google peut utiliser ces contenus pour améliorer ses services."), err];
+      acts = [btn("Continuer", () => {
+        key = findGeminiKey(input.value) || input.value.trim();
+        if (!key) { err.textContent = "Collez d'abord votre clé."; return; }
+        if (!agreed) { err.textContent = "Cochez l'accord pour continuer."; return; }
+        to(4);
+      }, true), btn("Retour", () => to(2))];
+    } else {
+      title = "Vérification…";
+      body = [h("p", { role: "status" }, "Let Us Cook demande à Google si la clé fonctionne.")];
+      acts = [btn("Retour", () => to(3))];
+    }
+    const head = h("h2", { id: "kg-title", tabindex: "-1" }, title);
+    const main = h("div", {}, body), foot = h("div", { class: "kg-acts" }, acts);
+    dlg.replaceChildren(h("div", { class: "kg-dots", "aria-hidden": "true" }, [1, 2, 3, 4].map((n) => h("span", { class: n <= step ? "on" : "" }))),
+      h("p", { class: "kg-count" }, `Étape ${step} sur 4`), head, main, foot);
+    dlg.scrollTop = 0;
+    if (dlg.open) head.focus({ preventScroll: true });
+    if (step === 4) check(mine, head, main, foot);
+  }
+  async function check(mine, head, main, foot) {
+    let res;
+    try { res = await ZBC.checkUserAiKey(key); } catch (e) {
+      if (mine !== run || !dlg.open) return;
+      const refused = e && e.code === "INVALID_KEY";
+      head.textContent = refused ? "Google refuse cette clé" : "La vérification n'a pas abouti";
+      main.replaceChildren(h("p", { role: "alert" }, refused ? "Elle a sans doute été copiée en partie. Retournez sur la page de Google, copiez-la avec l'icône, puis collez-la de nouveau."
+        : (e && e.message) || "Vérifiez votre connexion Internet, puis réessayez."));
+      foot.replaceChildren(refused ? btn("Recommencer", () => { key = ""; to(2); }, true) : btn("Réessayer", () => to(4), true), btn("Retour", () => to(3)));
+      return;
+    }
+    if (mine !== run || !dlg.open) return;
+    try {
+      localStorage.setItem(ZBC.USER_AI_KEY, key); localStorage.setItem(ZBC.USER_AI_CONSENT, "oui");
+    } catch { head.textContent = "Clé non enregistrée"; main.replaceChildren(h("p", { role: "alert" }, "Le stockage de ce téléphone n'est pas disponible.")); return; }
+    Voice.disabled = false; Voice.pausedUntil = 0;
+    ZBC.setAnalysisMode("gemini");
+    $("#set-ai-key").value = key; $("#set-ai-consent").checked = true;
+    drawAiStatus(); renderAnalysisChoice();
+    if (!/^#\/(r\/|apercu)/.test(location.hash)) renderHome();
+    head.textContent = "C'est prêt";
+    main.replaceChildren(h("p", { role: "status" }, "Gemini lit maintenant vos recettes. Vous n'avez rien d'autre à faire."), res && res.note ? h("p", { class: "kg-small" }, res.note) : "");
+    foot.replaceChildren(btn("Terminer", close, true));
+  }
+  dlg.addEventListener("close", () => { run++; dlg.remove(); });
+  draw();
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#kg-title", dlg)?.focus?.({ preventScroll: true });
+}
+$("#btn-key-guide").addEventListener("click", openKeyGuide);
 
 /* ── État de l'IA (clé Gemini personnelle) ── */
 function drawAiStatus() {
