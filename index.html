@@ -378,10 +378,29 @@
   .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
   .btn.danger { color: var(--danger); }
   .hint { color: var(--muted); font-size: 15px; margin: 14px 2px 0; }
-  .photo-hero { margin-top: 6px; padding: 22px 18px 16px; text-align: center; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-  .photo-hero h2 { margin: 10px 0 6px; font: var(--head-w) 24px/1.2 var(--head); }
-  .photo-hero > p { margin: 0 auto; max-width: 34em; color: var(--muted); font-size: 16px; line-height: 1.45; }
-  .photo-hero .hint { margin-top: 10px; }
+  /* Page Importer : la photo en vedette, puis lien, texte et écriture */
+  .imp-title { margin: 8px 0 14px; font: var(--head-w) 27px/1.2 var(--head); }
+  .imp-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 16px 18px 20px; border: 0; border-radius: 22px; background: var(--accent); color: var(--accent-ink); font: inherit; text-align: center; cursor: pointer; }
+  .imp-hero:active { transform: scale(.985); }
+  .imp-hero svg { width: 100%; max-width: 270px; height: auto; }
+  .imp-hero strong { font: 750 20px/1.25 var(--rounded); }
+  .imp-hero span { font-size: 15.5px; line-height: 1.35; }
+  .imp-hint { margin: 10px 4px 18px; color: var(--muted); font-size: 14.5px; line-height: 1.4; text-align: center; }
+  .imp-row { margin-top: 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; }
+  .imp-head { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 12px 16px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+  .imp-ic { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 15px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+  .imp-ic svg { width: 32px; height: 32px; }
+  .imp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .imp-txt strong { font: 700 18px/1.25 var(--rounded); }
+  .imp-txt small { color: var(--muted); font-size: 15px; line-height: 1.3; }
+  .imp-arrow { flex: none; color: var(--muted); transition: transform .2s; }
+  .imp-arrow svg { display: block; width: 22px; height: 22px; }
+  .imp-arrow.down { transform: rotate(90deg); }
+  .imp-head[aria-expanded="true"] .imp-arrow { transform: rotate(-90deg); }
+  .imp-body { padding: 2px 16px 16px; }
+  .imp-body[hidden] { display: none; }
+  .import-page .mode-box { margin-top: 20px; padding: 0; border: 0; background: none; }
+  @media (min-width: 760px) { .import-page { max-width: 640px; margin: 0 auto; } }
   .ph-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
   .ph-icon svg { width: 32px; height: 32px; }
   .photo-btn { width: 100%; margin-top: 16px; }
@@ -1353,14 +1372,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.85.0"></script>
-<script src="extracteur.js?v=2.85.0"></script>
+<script src="config.js?v=2.86.0"></script>
+<script src="extracteur.js?v=2.86.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.85.0";
+const APP_VERSION = "2.86.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3094,13 +3113,20 @@ function renderTabbar() {
   document.body.classList.add("has-tabbar");
 }
 
+/** Dessin du bloc photo : une page de recette et un appareil, aux couleurs du thème. */
+function importArt() {
+  const box = document.createElement("div");
+  box.innerHTML = `<svg viewBox="0 0 200 88" aria-hidden="true"><g transform="rotate(-7 74 46)"><rect x="42" y="10" width="64" height="70" rx="5" fill="#FBF6E9"/><path d="M54 25h26" stroke="#8A6A1F" stroke-width="4" stroke-linecap="round"/><path d="M54 38h40M54 49h40M54 60h28" stroke="#CDBB8C" stroke-width="3.5" stroke-linecap="round"/></g><g fill="var(--accent-ink)" stroke="var(--accent)" stroke-width="3"><rect x="112" y="26" width="24" height="16" rx="5"/><rect x="92" y="35" width="66" height="45" rx="10"/></g><rect x="114" y="34" width="20" height="8" fill="var(--accent-ink)"/><circle cx="125" cy="58" r="15" fill="var(--accent)"/><circle cx="125" cy="58" r="8.5" fill="var(--accent-ink)"/><circle cx="148" cy="45" r="3" fill="var(--accent)"/></svg>`;
+  return box.firstChild;
+}
+
 function renderExtractPanel() {
   const input = h("input", {
     class: "input", id: "url", type: "url", inputmode: "url", autocomplete: "off", autocapitalize: "off",
     spellcheck: "false", enterkeyhint: "go", placeholder: "Lien d'une recette (https://…)", "aria-label": "Adresse de la page", value: state.lastUrl,
   });
   const submit = h("button", { class: "btn primary", type: "submit", disabled: state.loading },
-    state.loading ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Extraction…"] : "Extraire");
+    state.loading ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Extraction…"] : "Lire la recette");
 
   const form = h("form", { onsubmit: onExtract, novalidate: true },
     h("label", { class: "field-label x", for: "url" }, "Adresse de la page"),
@@ -3124,16 +3150,16 @@ function renderExtractPanel() {
     oldApp: "Installez la dernière version de l'app depuis TestFlight pour profiter de l'IA de l'iPhone.",
   })[ZBC.APPLE_AI_STATUS];
   const busy = (active) => state.loading && !active ? " is-busy" : "";
-  const photo = h("div", { class: "photo-hero" + busy(state.loadingPhoto) },
-    h("div", { class: "ph-icon", "aria-hidden": "true" }, recipeShotIcon()),
-    h("h2", {}, "Photo d'une recette"),
-    h("p", { class: "x" }, "Fiche, cahier, livre ou capture d'écran : Let Us Cook en fait une recette à modifier, partager et suivre pas à pas."),
-    h("button", { class: "btn primary photo-btn", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
-      state.loadingPhoto ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Lecture de la photo…"] : [icon("camera"), "Photo ou image"]),
+  // La photo en vedette (tout le bloc se touche), puis trois lignes : lien, texte, écrire
+  const photo = h("div", { class: "imp-photo" + busy(state.loadingPhoto) },
+    h("button", { class: "imp-hero", type: "button", disabled: state.loading, onclick: () => photoInput.click() },
+      importArt(),
+      h("strong", {}, "Photographier une recette"),
+      h("span", {}, "Livre, cahier, fiche ou image reçue")),
+    photoInput,
     ZBC.APP?.docScan && Native && h("button", { class: "btn scan-btn", type: "button", disabled: state.loading, onclick: () => Native.post({ type: "scan" }) },
       icon("zoom"), "Scanner une page"),
-    photoInput,
-    h("p", { class: "hint" }, "Recette sur plusieurs pages ? Après chaque photo, prenez la page suivante avant de lancer la lecture."));
+    h("p", { class: "imp-hint" }, "Plusieurs pages ? Après chaque photo, ajoutez la suivante avant de lancer la lecture."));
   // Choix de la lecture : vaut pour la photo, le texte et le lien, donc en bas, après les trois
   const modeBox = h("div", { class: "mode-box" + busy(false) },
     h("div", { class: "mode-line" },
@@ -3147,8 +3173,25 @@ function renderExtractPanel() {
     oninput: (e) => { state.lastText = e.target.value; },
     onpaste: (e) => { const f = pastedImageFile(e.clipboardData); if (f) { e.preventDefault(); addTextPhoto(f); } },
   }, state.lastText || "");
-  const textBlock = h("div", { class: "text-block" + (state.loading && !state.loadingText ? " is-busy" : "") },
-    blockHead(noteIcon(), "Texte d'une recette"),
+  if (state.lastError && state.lastUrl) state.importOpen = "link"; // lecture ratée : le lien reste sous les yeux
+  else if (!state.importOpen && (state.lastText || (state.textPhotos || []).length)) state.importOpen = "text";
+  const rows = [];
+  /** Ligne qui s'ouvre sur place ; une seule ouverte à la fois. */
+  const foldRow = (id, ic, title, sub, body, field) => {
+    const bodyEl = h("div", { class: "imp-body", id: `imp-${id}`, hidden: state.importOpen !== id }, body);
+    const head = h("button", { type: "button", class: "imp-head", "aria-expanded": String(state.importOpen === id), "aria-controls": `imp-${id}`, onclick: () => {
+      state.importOpen = state.importOpen === id ? "none" : id;
+      rows.forEach((x) => x.sync());
+      if (state.importOpen === id) { field.focus({ preventScroll: true }); el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    } }, rowHead(ic, title, sub, "down"));
+    const el = h("div", { class: "imp-row" }, head, bodyEl);
+    rows.push({ sync: () => { const on = state.importOpen === id; bodyEl.hidden = !on; head.setAttribute("aria-expanded", String(on)); } });
+    return el;
+  };
+  const rowHead = (ic, title, sub, arrow) => [h("span", { class: "imp-ic", "aria-hidden": "true" }, ic),
+    h("span", { class: "imp-txt" }, h("strong", {}, title), h("small", {}, sub)), h("span", { class: `imp-arrow ${arrow}`, "aria-hidden": "true" }, icon("next"))];
+  const linkRow = foldRow("link", linkIcon(), "Lien d'une recette", "Collez l'adresse du site", [form], input);
+  const textRow = foldRow("text", noteIcon(), "Texte d'une recette", "E-mail, note, message", [
     h("label", { class: "field-label x", for: "text-recipe" }, "Texte ou image de la recette"),
     textArea,
     (state.textPhotos || []).length > 0 && h("div", { class: "text-photos" }, ...state.textPhotos.map((f, i) => h("span", { class: "tp-thumb" },
@@ -3158,15 +3201,15 @@ function renderExtractPanel() {
     h("div", { class: "text-actions" },
       h("button", { class: "btn primary", type: "button", disabled: state.loading, onclick: () => createFromTextBlock(textArea.value) },
         state.loadingText ? [h("span", { class: "spinner", "aria-hidden": "true" }), "Analyse…"] : "Créer la fiche")),
-    h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la dans le champ (appui long › Coller)."));
-  const writeBlock = h("div", { class: "text-block write-block" },
-    blockHead(PEN_ICON(), "Écrire une recette"),
-    h("p", { class: "hint x", style: "margin-top:0" }, "Titre, photo, ingrédients puis étapes : écrivez au kilomètre, la fiche est mise en forme toute seule."),
-    h("button", { class: "btn primary", type: "button", onclick: openWriteWizard }, state.writeDraft ? "Reprendre ma recette" : "Commencer"));
+    h("p", { class: "hint x" }, "Ingrédients et étapes sont remis en forme comme pour une recette du web. Pour une image (capture, photo reçue), utilisez « Photo ou image » ou collez-la dans le champ (appui long › Coller).")
+  ], textArea);
+  const writeRow = h("div", { class: "imp-row" }, h("button", { type: "button", class: "imp-head", disabled: state.loading, onclick: openWriteWizard },
+    rowHead(PEN_ICON(), state.writeDraft ? "Reprendre ma recette" : "Écrire une recette", state.writeDraft ? "Votre brouillon est gardé" : "Titre, ingrédients puis étapes", "")));
   const others = modes.filter((m) => m !== state.lastPhotoMode && m !== state.lastUrlMode);
   const retryMode = state.lastError && (state.lastPhotos || state.lastUrl) ? (others.find((m) => m === "apple") || others.find((m) => m === "gemini")) : null;
 
-  return h("section", { "aria-label": "Extraire une recette" },
+  return h("section", { class: "import-page", "aria-label": "Extraire une recette" },
+    h("h2", { class: "imp-title" }, "Une recette à garder ?"),
     photo,
     state.lastError && h("div", { class: "notice error", role: "alert" }, state.lastError),
     retryMode && h("button", {
@@ -3178,9 +3221,9 @@ function renderExtractPanel() {
     }, icon("camera"), "Garder la photo et écrire la recette"),
     state.lastError && state.ocrText && h("details", { class: "ocr-text" }, h("summary", {}, "Voir le texte lu sur la photo"), h("pre", {}, state.ocrText.trim())),
     renderLog(),
-    textBlock,
-    writeBlock,
-    h("div", { class: "web-block" + (state.loading && (state.loadingPhoto || state.loadingText) ? " is-busy" : "") }, blockHead(linkIcon(), "Lien d'une recette"), form),
+    linkRow,
+    textRow,
+    writeRow,
     modeBox,
     h("p", { class: "hint x" }, ANDROID ? "Pour un lien, dans Chrome : Partager › Let Us Cook, et la recette s'ouvre directement ici." : "Pour un lien, dans Safari : Partager › Copier, puis revenez ici : appui long dans le champ › Coller."),
     h("p", { class: "version" }, `Let Us Cook · version ${APP_VERSION}${Native ? APP_LABEL : ""}`),
