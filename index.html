@@ -1331,14 +1331,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.84.0"></script>
-<script src="extracteur.js?v=2.84.0"></script>
+<script src="config.js?v=2.84.1"></script>
+<script src="extracteur.js?v=2.84.1"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.84.0";
+const APP_VERSION = "2.84.1";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1843,11 +1843,25 @@ window.LUC_openBook = (bookId) => {
   go("#/carnet");
   Sync.all();
 };
+/* Lecture en cours : chaque lecture a son numéro. Un nouveau partage remplace la lecture d'avant (même bloquée) ;
+ * le résultat d'une lecture remplacée est ignoré. */
+let currentRun = 0, runOverlay = null;
+const logOf = (run) => (...a) => { if (run === currentRun) pushLog(...a); };
+/** Contenu partagé vers l'app : on arrête la lecture d'avant et on ferme ce qui cacherait la nouvelle. */
+function makeRoomForShare() {
+  currentRun++;
+  if (runOverlay) { runOverlay.close(); runOverlay = null; }
+  Object.assign(state, { loading: false, loadingPhoto: false, loadingText: false });
+  if ($("#settings").open) $("#settings").close("save");
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+}
 /** App Android : un lien de recette « partagé » depuis Chrome vers Let Us Cook → on l'analyse tout de suite. */
 window.LUC_openUrl = (url) => { // « Partager › Let Us Cook » : un lien, ou le texte d'une recette (e-mail, note)
+  makeRoomForShare();
   const raw = String(url || "");
   const u = raw.match(/https?:\/\/\S+/);
-  if (u && (RECIPE_URL.test(raw) || raw.replace(u[0], "").trim().length < 120)) { go("#/lien"); return setTimeout(() => runExtraction(u[0]), 50); }
+  const rest = u ? raw.replace(u[0], "").trim() : ""; // titre de la page, parfois long, joint au lien par le navigateur
+  if (u && (RECIPE_URL.test(raw) || rest.length < 120 || (rest.length < 300 && rest.split("\n").filter((l) => l.trim()).length <= 2))) { go("#/lien"); return setTimeout(() => runExtraction(u[0]), 50); }
   if (raw.trim()) { go("#/lien"); setTimeout(() => runTextExtraction(raw), 50); }
 };
 /** Pages scannées par le scanner de documents du téléphone (recadrées, redressées) → lecture comme une photo. */
@@ -1860,6 +1874,7 @@ window.LUC_scanned = (list) => {
     } catch { return null; }
   }).filter(Boolean);
   if (!files.length) return;
+  makeRoomForShare();
   go("#/lien");
   setTimeout(() => runPhotoExtraction(files), 50);
 };
@@ -1867,6 +1882,7 @@ window.LUC_sharedImage = (b64, type) => { // image partagée vers l'app
   try {
     const bin = atob(b64); const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    makeRoomForShare();
     analyzePastedPhoto(new File([bytes], "photo-partagee.jpg", { type: type || "image/jpeg" }));
   } catch {}
 };
@@ -3424,11 +3440,12 @@ async function runExtraction(raw) {
   const existing = findBySource(url);
   if (existing) { state.log = []; toast("Déjà dans votre carnet"); return go(`#/r/${encodeURIComponent(existing.id)}`); }
 
-  const mode = ZBC.analysisMode();
+  const mode = ZBC.analysisMode(), run = ++currentRun;
   Object.assign(state, { loading: true, log: [], lastUrlMode: mode, lastPhotos: null, lastPhotoMode: null, ocrText: "" });
   renderHome();
   try {
-    const { recipe, warnings } = await ZBC.extractRecipe(url, pushLog, { ai: mode });
+    const { recipe, warnings } = await ZBC.extractRecipe(url, logOf(run), { ai: mode });
+    if (run !== currentRun) return;
     state.preview = recipe;
     state.previewWarnings = warnings;
     state.lastUrl = "";
@@ -3436,6 +3453,7 @@ async function runExtraction(raw) {
     state.loading = false;
     go("#/apercu");
   } catch (err) {
+    if (run !== currentRun) return;
     state.loading = false;
     state.lastError = err.message || "Échec de l'extraction.";
     renderHome();
@@ -3555,15 +3573,17 @@ async function runPhotoExtraction(files, forceMode) {
     state.lastError = "L'appli n'a pas fini de se mettre à jour : fermez-la complètement (balayez-la vers le haut) puis rouvrez-la.";
     return renderHome();
   }
-  const mode = forceMode || ZBC.analysisMode(); // none, apple ou gemini
+  const mode = forceMode || ZBC.analysisMode(), run = ++currentRun; // none, apple ou gemini
   Object.assign(state, { loading: true, loadingPhoto: true, log: [], lastError: "", ocrText: "", lastPhotos: files, lastPhotoMode: mode, lastUrlMode: null });
   renderHome();
   // les photos d'abord, avant la lecture : elles sont gardées quoi qu'il arrive ensuite
   const photos = await photosOf(files);
   const image = (files[0] && await photoThumb(files[0])) || photos[0];
+  if (run !== currentRun) return;
   state.keptPhotos = { image, photos };
   try {
-    const { recipe, warnings, text } = await photosToRecipe(files, mode, pushLog);
+    const { recipe, warnings, text } = await photosToRecipe(files, mode, logOf(run));
+    if (run !== currentRun) return;
     state.ocrText = text;
     recipe.image = image;
     recipe.photos = photos;
@@ -3574,6 +3594,7 @@ async function runPhotoExtraction(files, forceMode) {
     store.del("zbc.progress.apercu");
     go("#/apercu");
   } catch (err) {
+    if (run !== currentRun) return;
     Object.assign(state, { loading: false, loadingPhoto: false, ocrText: err.ocrText || state.ocrText, lastError: err.message || "La lecture de la photo a échoué." });
     renderHome();
   }
@@ -3660,23 +3681,25 @@ async function runTextExtraction(text, files = []) {
     return renderHome();
   }
   if (location.hash !== "#/lien") go("#/lien");
-  const mode = ZBC.analysisMode();
+  const mode = ZBC.analysisMode(), run = ++currentRun;
   Object.assign(state, { loading: true, loadingText: true, log: [], lastError: "", ocrText: "", lastPhotos: null, lastText: text, lastUrlMode: null });
   renderHome();
   try {
-    const { recipe, warnings } = await textToRecipe(text, mode, pushLog);
+    const { recipe, warnings } = await textToRecipe(text, mode, logOf(run));
     recipe.extractedAt = recipe.extractedAt || new Date().toISOString();
     if (files.length) { // images jointes : toujours gardées avec la fiche
       recipe.photos = await photosOf(files);
       recipe.image = (await photoThumb(files[0])) || recipe.photos[0];
       if (!recipe.photos.length) warnings.push("L'image n'a pas pu être gardée avec la recette.");
     }
+    if (run !== currentRun) return;
     state.textPhotos = [];
     const w = finishPhotoRecipe(recipe, warnings);
     Object.assign(state, { preview: recipe, previewWarnings: w, loading: false, loadingText: false, lastText: "" });
     store.del("zbc.progress.apercu");
     go("#/apercu");
   } catch (err) {
+    if (run !== currentRun) return;
     Object.assign(state, { loading: false, loadingText: false, lastError: err.message || "L'analyse du texte a échoué." });
     renderHome();
   }
@@ -3818,6 +3841,7 @@ window.LUC_shared = (p) => {
     if (plain && !files.length && splitNote(plain).length <= 1) return window.LUC_openUrl(plain); // un lien ou une recette
   }
   store.del("zbc.noteImportAt");
+  makeRoomForShare();
   if (!plain && !files.length) return toast("La note partagée est vide.");
   openNoteImport(text, files);
 };
@@ -4507,9 +4531,10 @@ function openResult(res) {
 async function openWithProgress(url, title) {
   if (state.loading) return;
   state.loading = true;
-  const ov = progressOverlay("Préparation de la recette…", title || "");
+  const run = ++currentRun, ov = runOverlay = progressOverlay("Préparation de la recette…", title || "");
   try {
     const { recipe, warnings } = await ZBC.extractRecipe(url, () => ov.step(), { ai: ZBC.analysisMode() });
+    if (run !== currentRun) return;
     state.preview = recipe;
     state.previewWarnings = warnings;
     store.del("zbc.progress.apercu");
@@ -4517,6 +4542,7 @@ async function openWithProgress(url, title) {
     await ov.done();
     go("#/apercu");
   } catch (err) {
+    if (run !== currentRun) return;
     state.loading = false;
     ov.fail(err.message || "La recette n'a pas pu être lue.", [
       ["Ouvrir la page d'origine", () => window.open(url, "_blank", "noopener")],
@@ -4893,7 +4919,9 @@ function tinyThumb(src, side = 200, cors = false) {
         const c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/jpeg", 0.7));
+        const out = c.toDataURL("image/jpeg", 0.7);
+        c.width = c.height = 0;
+        resolve(isDataImg(out) && out.length > 200 ? out : ""); // iPhone à court de mémoire : « data:, » n'est pas une photo
       } catch { resolve(""); }
     };
     img.onerror = () => resolve("");
@@ -4936,6 +4964,39 @@ const RecentPhotos = {
   },
 };
 
+/** Vignettes de cette session : affichées même si la petite mémoire du navigateur est pleine. */
+const RecentThumbs = new Map();
+/** Enregistre les vues récentes ; mémoire pleine : on allège les plus anciennes au lieu de tout perdre. */
+function saveViews(list) {
+  for (let i = list.length - 1; ; i--) {
+    try { localStorage.setItem(RECENT_VIEWS, JSON.stringify(list)); return; } catch { /* pleine */ }
+    if (i < 1) return;
+    if (list[i].savedId) delete list[i].recipe; else list.splice(i, 1); // une recette du carnet se rouvre sans sa copie
+  }
+}
+/** Vue sans vignette (création ratée la première fois) : refaite depuis la photo gardée avec la recette. */
+const thumbTries = new Map();
+async function repairRecentThumb(v) {
+  if (RecentThumbs.has(v.key) || (thumbTries.get(v.key) || 0) >= 3) return;
+  thumbTries.set(v.key, (thumbTries.get(v.key) || 0) + 1);
+  const saved = v.savedId && state.recipes.find((r) => r.id === v.savedId);
+  const got = saved ? null : await RecentPhotos.get(v.key);
+  const src = saved?.image || saved?.photos?.[0] || got?.image || (Array.isArray(got) ? got[0] : got?.photos?.[0]) || v.recipe?.image;
+  if (!src) return;
+  const t = (await recentThumb(src)) || (isDataImg(src) ? src : ""); // réduction impossible : la photo elle-même
+  if (!t) return;
+  setRecentThumb(v.key, t, src);
+  if ((location.hash || "#/") === "#/") renderHome();
+}
+function setRecentThumb(key, t, src) {
+  RecentThumbs.set(key, t);
+  if (t.length > 80000) return; // trop lourde pour la petite mémoire : gardée pour cette session
+  const list = store.get(RECENT_VIEWS, []), it = list.find((x) => x.key === key);
+  if (!it) return;
+  it.image = t; it.thumbOf = isDataImg(src) ? src.length + ":" + src.slice(-64) : src;
+  saveViews(list);
+}
+
 function rememberView(recipe, saved) {
   const key = recipe.sourceUrl || recipe.id || recipe.title;
   if (!key) return;
@@ -4962,18 +5023,19 @@ function rememberView(recipe, saved) {
     RecentPhotos.put(key, { photos: pages, image: bigImage ? recipe.image : "" });
   } else if (old?.stored) { entry.stored = true; entry.photos = old.photos; } // photos gardées d'avant : on ne les perd pas
   // vignette intégrée (≈ 200 px) : toujours, pour que la photo s'affiche même si le site la retire ou hors connexion
-  if (src && !sameThumb) recentThumb(src).then((t) => {
-    if (!t) return;
-    const list = store.get(RECENT_VIEWS, []);
-    const it = list.find((x) => x.key === key);
-    if (!it) return;
-    it.image = t; it.thumbOf = isDataImg(src) ? src.length + ":" + src.slice(-64) : src;
-    store.set(RECENT_VIEWS, list);
-    if ((location.hash || "#/") === "#/") renderHome();
-  });
-  const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key);
+  if (src && !sameThumb) {
+    RecentThumbs.delete(key); thumbTries.delete(key);
+    recentThumb(src).then((t) => {
+      if (!t && isDataImg(src)) t = src; // réduction impossible : la photo elle-même, pour cette session
+      if (!t) return;
+      setRecentThumb(key, t, src);
+      if ((location.hash || "#/") === "#/") renderHome();
+    });
+  }
+  // recette photo tout juste enregistrée : elle remplace son aperçu (rangé sous son titre), pas deux lignes
+  const list = store.get(RECENT_VIEWS, []).filter((x) => x.key !== key && !(saved && !recipe.sourceUrl && !x.savedId && x.key === recipe.title));
   const next = [entry, ...list].slice(0, 10);
-  store.set(RECENT_VIEWS, next);
+  saveViews(next);
   RecentPhotos.prune(next.map((x) => x.key));
 }
 
@@ -5018,6 +5080,7 @@ function renderHistory() {
   const allViews = store.get(RECENT_VIEWS, []);
   const views = allViews.slice(0, more ? 10 : 3);
   const out = [];
+  views.forEach((v) => { if (!isDataImg(v.image)) repairRecentThumb(v).catch(() => {}); });
   if (searches.length) {
     out.push(h("div", { class: "history-head" }, h("h3", {}, "Recherches récentes"),
       h("button", { type: "button", class: "link-btn", onclick: () => { store.del(RECENT_SEARCHES); renderHome(); } }, "Effacer")));
@@ -5029,7 +5092,7 @@ function renderHistory() {
       more && h("button", { type: "button", class: "link-btn", onclick: () => { store.del(RECENT_VIEWS); renderHome(); } }, "Effacer")));
     out.push(h("ul", { class: "results recent-views" }, views.map((v) => h("li", {},
       h("button", { class: "result", type: "button", onclick: () => openRecentView(v) },
-        thumbWithImage("r-thumb", safeImageUrl(v.image || (v.savedId && state.recipes.find((r) => r.id === v.savedId)?.image) || v.recipe?.image || (v.key && findBySource(v.key)?.image)),
+        thumbWithImage("r-thumb", safeImageUrl(RecentThumbs.get(v.key) || v.image || (v.savedId && state.recipes.find((r) => r.id === v.savedId)?.image) || v.recipe?.image || (v.key && findBySource(v.key)?.image)),
           (v.title || "?").trim().charAt(0).toUpperCase()),
         h("div", { class: "r-body" },
           h("div", { class: "r-name" }, v.title),
@@ -5599,6 +5662,7 @@ function pooledImage(url, onFail) {
   return entry;
 }
 
+const IMG_PLACED = new Set(); // images déjà placées dans la page en cours de construction (pas encore à l'écran)
 function thumbWithImage(cls, url, letter, onFail) {
   const initial = h("span", { class: "initial", "aria-hidden": "true" }, letter);
   const thumb = h("div", { class: cls }, initial);
@@ -5609,11 +5673,13 @@ function thumbWithImage(cls, url, letter, onFail) {
   // La même photo peut être affichée deux fois sur la page (résultats + vues récemment) : copie dans ce cas,
   // sinon l'image serait déplacée et l'autre carte perdrait sa photo
   let img = entry.img;
-  if (img.isConnected) {
+  if (img.isConnected || IMG_PLACED.has(img)) {
     img = entry.img.cloneNode(true);
     img.addEventListener("load", () => { if (img.naturalWidth) { img.classList.remove("loading"); initial.remove(); } });
     img.addEventListener("error", () => img.remove());
   }
+  if (!IMG_PLACED.size) setTimeout(() => IMG_PLACED.clear(), 0);
+  IMG_PLACED.add(img);
   thumb.append(img); // déplace (ou copie) l'image déjà chargée dans la nouvelle carte
   if (entry.state === "ok" || (img.complete && img.naturalWidth)) { entry.state = "ok"; img.classList.remove("loading"); initial.remove(); }
   return thumb;
@@ -6523,11 +6589,12 @@ function reanalyzePhotos(recipe, saved) {
 async function runReanalysis(recipe, saved, mode, opts = {}) {
   if (state.loading) return;
   state.loading = true;
-  const ov = progressOverlay("Lecture de la photo…", `Avec : ${ANALYSIS_LABEL[mode]}`);
+  const run = ++currentRun, ov = runOverlay = progressOverlay("Lecture de la photo…", `Avec : ${ANALYSIS_LABEL[mode]}`);
   try {
     const files = opts.files || PageFiles.get(recipe)
       || await Promise.all(recipe.photos.map(async (u, i) => new File([await (await fetch(u)).blob()], `photo-${i + 1}.jpg`, { type: "image/jpeg" })));
     const { recipe: fresh, warnings } = await photosToRecipe(files, mode, () => ov.step());
+    if (run !== currentRun) return;
     finishPhotoRecipe(fresh, warnings);
     if (saved && !recipe.original) recipe.original = JSON.parse(JSON.stringify(editFields(recipe)));
     Object.assign(recipe, {
@@ -6544,6 +6611,7 @@ async function runReanalysis(recipe, saved, mode, opts = {}) {
     await ov.done();
     route();
   } catch (err) {
+    if (run !== currentRun) return;
     state.loading = false;
     ov.fail(err.message || "La photo n'a pas pu être relue.", [["Essayer une autre lecture", () => reanalyzePhotos(recipe, saved), true]], "Lecture impossible");
   }

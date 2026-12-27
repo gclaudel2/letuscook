@@ -1554,10 +1554,17 @@
   async function callWorker(path, body, opts = {}) {
     const workerUrl = getWorkerUrl();
     if (!workerUrl) throw new ExtractError("NO_RELAY", "Le service Let Us Cook n'est pas disponible pour le moment.");
+    // Limite de temps : sans elle, une demande coupée par la mise en veille du téléphone laissait l'appli attendre sans fin
+    const ctl = new AbortController(), max = AI_PATHS.has(path) || path.startsWith("/transfert/") ? 170000 : 70000;
+    const timer = setTimeout(() => ctl.abort(), max);
+    try { return await callWorkerOnce(workerUrl, path, body, opts, ctl.signal); } finally { clearTimeout(timer); }
+  }
+  async function callWorkerOnce(workerUrl, path, body, opts, signal) {
+    const tooLong = () => new ExtractError("TIMEOUT", "Le service Let Us Cook met trop de temps à répondre. Réessayez dans un moment.");
     let res;
     try {
       res = await fetch(workerUrl + path, {
-        method: "POST",
+        method: "POST", signal,
         headers: {
           "content-type": "application/json",
           ...(APP && APP.key ? { "x-app-key": APP.key } : {}),
@@ -1567,6 +1574,7 @@
         body: JSON.stringify(body),
       });
     } catch {
+      if (signal.aborted) throw tooLong();
       if (navigator.onLine === false) {
         throw new ExtractError("OFFLINE", "Pas de connexion : l'extraction nécessite Internet (vos recettes enregistrées restent disponibles).");
       }
@@ -1577,6 +1585,7 @@
     }
     let raw = "", readFailed = false;
     try { raw = await res.text(); } catch { readFailed = true; }
+    if (signal.aborted) throw tooLong();
     let data = null;
     try { data = JSON.parse(raw.trim()); } catch { /* réponse coupée ou illisible */ }
     if (!data && res.ok) {
