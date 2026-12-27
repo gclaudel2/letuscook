@@ -754,10 +754,11 @@
       if (tag === "UL" || tag === "OL") {
         if (el.parentElement && el.parentElement.closest("ul, ol")) continue; // sous-liste
         const lis = [...el.children].filter((c) => c.tagName === "LI");
-        if (!lis.length || linkRatio(el) > 0.6) continue;
+        if (!lis.length) continue;
         const texts = lis.map((li) => normSpace(li.textContent)).filter(Boolean);
         const linkedItems = lis.filter((li) => linkRatio(li) > 0.5).length; // fil d'Ariane, « à lire aussi »…
-        entries.push({ kind: "list", ordered: tag === "OL", texts, section, step: afterStepHeading, links: linkedItems / lis.length });
+        // liste surtout faite de liens : gardée seulement sous « Ingrédients » (blogs qui lient chaque produit)
+        entries.push({ kind: "list", ordered: tag === "OL", texts, section, step: afterStepHeading, links: linkedItems / lis.length, linky: linkRatio(el) > 0.6 });
         continue;
       }
       // Intertitre sans deux-points : paragraphe court entièrement en gras, ou "Ingrédients pour 4 personnes", "Préparation"…
@@ -767,7 +768,7 @@
       const looksLikeTitle =
         lines.length === 1 && whole.length <= 60 && !hasQty(whole) &&
         ((boldText && boldText.length >= whole.length - 2 && !/[.!?]$/.test(whole)) ||
-          /^(?:les?\s+)?(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|progression|pour (?:la|le|les|l['’]) )/i.test(whole));
+          /^(?:les?\s+)?(?:ingr[ée]dients?|pr[ée]paration|[ée]tapes?|instructions|r[ée]alisation|progression|pour (?:la|le|les|l['’]) |pour (?:servir|d[ée]corer|accompagner|garnir|finir|le service|la finition)\s*:?$)/i.test(whole));
       if (looksLikeTitle) {
         const t = whole.replace(/\s*:$/, "");
         const isStep = STEP_HEADING.test(t) && !ING_HEADING.test(t) && !/^pour /i.test(t);
@@ -805,12 +806,16 @@
 
     // 2. Ingrédients : lignes sûres + lignes courtes sans quantité qui les suivent ("sel, poivre")
     const ingredients = [];
-    let prevWasIng = false;
+    let prevWasIng = false, inIng = false; // inIng : sous un intertitre « Ingrédients », avant « Préparation »
     for (const e of entries) {
+      if (e.kind === "heading") { if (e.step) inIng = false; else if (ING_HEADING.test(e.text)) inIng = true; }
       if (e.kind === "list" && !e.step) {
+        if (e.linky && !inIng) { prevWasIng = false; continue; }
         const cls = e.texts.map((t) => classifyLine(t, true));
         const ing = cls.filter((c) => c.kind === "ing").length;
-        const ok = e.texts.length >= 2 && ing / e.texts.length >= 0.5 && cls.every((c) => c.kind === "ing" || c.kind === "maybe");
+        // sous « Ingrédients », une ligne bavarde (« Si vous n'en avez pas, n'en mettez pas ») ne fait pas rejeter la liste
+        const ok = inIng ? e.texts.length >= 1 && ing / e.texts.length >= 0.5
+          : e.texts.length >= 2 && ing / e.texts.length >= 0.5 && cls.every((c) => c.kind === "ing" || c.kind === "maybe");
         if (ok) {
           e.texts.forEach((t) => ingredients.push({ ...parseIngredient(t), section: e.section || undefined }));
           prevWasIng = true;
@@ -830,7 +835,7 @@
     const firstIng = entries.findIndex((e) => e.kind === "ing" || (e.kind === "list" && !e.step && e.texts.filter((t) => classifyLine(t, true).kind === "ing").length >= 2));
     for (const [idx, e] of entries.entries()) {
       if (e.kind !== "list" || (!e.ordered && !e.step)) continue;
-      if (e.links > 0.5) continue;                                  // liste de liens (fil d'Ariane…)
+      if (e.links > 0.5 || e.linky) continue;                      // liste de liens (fil d'Ariane…)
       if (!e.step && firstIng >= 0 && idx < firstIng) continue;    // liste numérotée AVANT les ingrédients : pas la préparation
       const avg = e.texts.reduce((n, t) => n + t.length, 0) / e.texts.length;
       const qtyRatio = e.texts.filter((t) => classifyLine(t, true).kind === "ing").length / e.texts.length;
