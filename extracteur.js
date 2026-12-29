@@ -1537,7 +1537,7 @@
   }
 
   // ── Appels au relais ───────────────────────────────────────────
-  const AI_PATHS = new Set(["/ia", "/photo", "/voix", "/cle", "/accord"]);
+  const AI_PATHS = new Set(["/ia", "/photo", "/video", "/voix", "/cle", "/accord"]);
   /** Recette écrite en texte (e-mail, note) remise en forme par l'IA du relais (Gemini). */
   async function textToRecipeAI(text, onProgress = () => {}) {
     const clean = String(text || "").trim().slice(0, 30000);
@@ -1607,7 +1607,8 @@
     try {
       const u = new URL(m ? m[0] : `https://${s}`);
       if (!/^https?:$/.test(u.protocol) || !u.hostname.includes(".")) throw new Error();
-      return u.toString();
+      const vid = youtubeId(u.href);
+      return vid ? `https://www.youtube.com/watch?v=${vid}` : u.toString(); // une seule adresse par vidéo (youtu.be, shorts…)
     } catch {
       throw new ExtractError("INVALID_URL", "Cette adresse n'est pas valide.");
     }
@@ -1701,6 +1702,157 @@
     return out.length ? out : steps;
   }
 
+  // ── Vidéos YouTube ──────────────────────────────────────────────
+  /*
+   * La description donne souvent les ingrédients (parfois les étapes) : elle est lue ici, sans IA. Les étapes dites dans
+   * la vidéo sont écrites par Gemini, qui lit une vidéo publique à partir de son adresse (clé de l'utilisateur ou clé
+   * partagée du carnet). C'est la seule IA qui sait le faire : elle sert donc ici quel que soit le choix des réglages.
+   */
+  function youtubeId(url) {
+    try {
+      const u = new URL(url), h = u.hostname.toLowerCase().replace(/^(?:www|m|music)\./, "");
+      const id = h === "youtu.be" ? u.pathname.split("/")[1]
+        : /^youtube(?:-nocookie)?\.com$/.test(h) ? (u.searchParams.get("v") || (/^\/(?:shorts|embed|live|v)\/([^/]+)/.exec(u.pathname) || [])[1]) : "";
+      return /^[A-Za-z0-9_-]{11}$/.test(id || "") ? id : "";
+    } catch { return ""; }
+  }
+  /** Même lecture que le relais (lib/video.php), pour une page lue par le téléphone. */
+  function videoFromPage(html, id) {
+    const at = html.indexOf(`"videoDetails":{"videoId":"${id}"`);
+    if (at < 0) return null;
+    const part = html.slice(at, at + 60000);
+    const str = (key) => { const m = new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`).exec(part); try { return m ? JSON.parse(m[1]) : ""; } catch { return ""; } };
+    const title = str("title");
+    return title ? { id, title, author: str("author"), description: str("shortDescription"), seconds: Number(str("lengthSeconds")) || 0, image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` } : null;
+  }
+  async function fetchVideo(id) {
+    const page = `https://www.youtube.com/watch?v=${id}`;
+    let video = null, partial = true, error = null;
+    try { const r = await callWorker("/youtube", { id }); video = r.video; partial = !!r.partial; }
+    catch (err) {
+      if (err.code === "VIDEO_REFUSED" || err.code === "OFFLINE" || err.code === "RELAY_UNREACHABLE") throw err;
+      error = err;
+      if (err.code === "NOT_FOUND") { // relais pas encore à jour : la page entière
+        try { video = videoFromPage((await callWorker("/page", { url: page })).html, id); partial = !video; } catch { /* */ }
+      }
+    }
+    if (partial && canPhoneFetch()) { try { video = videoFromPage((await phoneFetch(page)).html, id) || video; } catch { /* */ } }
+    if (!video) throw error && error.code !== "NOT_FOUND" ? error : new ExtractError("FETCH_FAILED", "YouTube ne répond pas pour le moment. Réessayez dans un instant.");
+    return video;
+  }
+
+  const VIDEO_ING = /\bingr[ée]dients?\b|^(?:ce qu['’])?il (?:vous |te |nous )?faut\b/i;
+  const VIDEO_STEP = /^(?:la\s+|les\s+)?(?:pr[ée]parations?|[ée]tapes?|instructions?|r[ée]alisation|d[ée]roul[ée]|m[ée]thode|recette|progression|directions?|method|steps?)(?:\s+(?:de|du|des|pour)\s.{2,40})?\s*:?$/i;
+  const VIDEO_STOP = /https?:\/\/|www\.|@\w|^#|\b(?:abonne|instagram|tiktok|facebook|snapchat|mat[ée]riel|musique|music|partenariat|code promo|newsletter|mon livre|mes livres|suivez|suis[- ]moi|retrouve|chapitres?|sommaire|contact|cr[ée]dits?|subscribe|follow)/i;
+  /** Description d'une vidéo → { ingredients, steps, servings } (sans IA). */
+  function readVideoDescription(text) {
+    const lines = String(text || "").normalize("NFC").replace(/\r/g, "").split("\n").map((raw) => {
+      const t = raw.replace(/[\u200b-\u200f\ufe0f\u20e3]/g, "").replace(/\p{Extended_Pictographic}|[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]/gu, " ").replace(/\s+/g, " ").trim();
+      const bullet = /^[-–—•●▪■◦·*✓✔→>]\s*(?=\S)/.test(t);
+      return { t: t.replace(/^[-–—•●▪■◦·*✓✔→>]+\s*/, "").trim(), bullet, blank: !t };
+    });
+    const out = { ingredients: [], steps: [], servings: null };
+    const serv = /(?:pour|serves?|portions?\s*:?)\s*(?:environ\s*)?(\d{1,2})(?:\s*(?:à|-|–)\s*\d{1,2})?\s*(personnes?|pers\b|parts?|portions?|people)?/i;
+    let mode = "", section = "", afterBlank = true;
+    for (let i = 0; i < lines.length; i++) {
+      const { t, bullet, blank } = lines[i];
+      if (blank || !/[\p{L}\d]/u.test(t)) { afterBlank = true; continue; }
+      const start = afterBlank; afterBlank = false;
+      if (t.length < 90 && !hasQty(t.replace(serv, "")) && (VIDEO_ING.test(t) || mode === "ing")) { const m = serv.exec(t); if (m && (m[2] || VIDEO_ING.test(t)) && !out.servings) out.servings = Number(m[1]); }
+      // rubriques
+      if (VIDEO_STEP.test(t) && t.length < 60) { mode = "step"; section = ""; continue; }
+      if (VIDEO_ING.test(t) && !bullet && t.length < 260) {
+        const [head, ...rest] = t.split(":"), inline = rest.join(":").trim();
+        if (head.length > 80 || (/[.!?]\s*$/.test(t) && !inline)) continue; // simple phrase (« la liste des ingrédients est en bas. »)
+        mode = "ing"; section = "";
+        const pour = /ingr[ée]dients?\s+(?:pour|de|du|des)\s+(?:la\s+|le\s+|les\s+|l['’])?([^\d(]{3,40})$/i.exec(head.trim());
+        if (pour) section = pour[1].trim();
+        if (inline) for (const it of inline.split(/\s*[,;•]\s*/)) if (it) out.ingredients.push({ ...parseIngredient(it), ...(section ? { section } : {}) });
+        continue;
+      }
+      if (!mode) continue;
+      if (VIDEO_STOP.test(t) || /^\d{1,2}:\d{2}/.test(t)) { if ((mode === "ing" ? out.ingredients : out.steps).length) mode = ""; continue; }
+      if (mode === "ing") {
+        if (t.length > 110 || (/[.!]\s+\p{Lu}/u.test(t) && !hasQty(t))) { if (out.ingredients.length) mode = ""; continue; }
+        const next = lines.slice(i + 1).find((l) => !l.blank);
+        const heading = !bullet && !hasQty(t) && t.length <= 45 && (/:$/.test(t) || (start && next && !VIDEO_STOP.test(next.t) && (next.bullet || hasQty(next.t))));
+        if (heading) { section = t.replace(/\s*:$/, ""); continue; }
+        if (!bullet && !hasQty(t) && start && out.ingredients.length) { mode = ""; continue; } // nouveau paragraphe : fin de la liste
+        out.ingredients.push({ ...parseIngredient(t), ...(section ? { section } : {}) });
+      } else {
+        const s = t.replace(/^(?:[ée]tape\s*)?\d{1,2}\s*[.):–-]\s*/i, "");
+        if (s.length <= 45 && /:$/.test(s)) { section = s.replace(/\s*:$/, ""); continue; }
+        if (s.length >= 12) out.steps.push({ text: s, ...(section ? { section } : {}) });
+      }
+    }
+    if (out.ingredients.length < 2) { // liste sans titre : au moins 3 lignes courtes avec une quantité
+      out.ingredients = lines.filter((l) => !l.blank && l.t.length < 60 && !VIDEO_STOP.test(l.t) && !/^\d{1,2}:\d{2}|^\d{1,2}\s*[.):]/.test(l.t) && hasQty(l.t)).map((l) => parseIngredient(l.t));
+      if (out.ingredients.length < 3) out.ingredients = [];
+    }
+    if (out.steps.length < 2) out.steps = [];
+    return out;
+  }
+
+  /** Gemini écoute la vidéo : 3 essais au plus ; le relais garde un travail commencé si la connexion est coupée. */
+  async function videoWithGemini(video, log) {
+    let mode = "normal", model = "main";
+    for (let n = 1; ; n++) {
+      try {
+        const res = await callWorker("/video", { id: video.id, title: video.title, text: video.description, seconds: video.seconds, mode, model });
+        return res.recipe && res.recipe.found !== false ? res.recipe : null;
+      } catch (err) {
+        if (err.code === "NOT_FOUND") err.message = "la lecture des vidéos arrive avec la prochaine mise à jour du service Let Us Cook.";
+        if (n >= 3 || navigator.onLine === false) throw err;
+        if (err.code === "RECITATION" && mode === "normal") mode = "compact";
+        else if (["LLM_TIMEOUT", "LLM_BUSY", "LLM_FAILED"].includes(err.code) && model === "main") model = "lite";
+        else if (!["RELAY_CUT", "RELAY_UNREACHABLE", "TIMEOUT"].includes(err.code)) throw err;
+        log("Lecture par Gemini : nouvel essai…", "run");
+      }
+    }
+  }
+
+  async function extractVideo(id, log) {
+    log("Ouverture de la vidéo YouTube…", "run");
+    let video;
+    try { video = await fetchVideo(id); } catch (err) { log(err.message, "error"); throw err; }
+    log(`Vidéo trouvée : ${video.title}`, "ok");
+    const title = normSpace(video.title.replace(/\p{Extended_Pictographic}|[\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}\ufe0f\u200d]/gu, " ").replace(/(?:\s#[\p{L}\d_]+)+\s*$/u, ""));
+    const author = normSpace(String(video.author || "").replace(/ ?[\u0301\u00b4]/g, "'"));
+    const meta = { title: title || "Recette en vidéo", image: safeImage(video.image, id), siteName: author ? `${author} · YouTube` : "YouTube" };
+    const sourceUrl = `https://www.youtube.com/watch?v=${id}`;
+    const desc = readVideoDescription(video.description);
+    const base = {
+      title: meta.title, description: undefined, image: meta.image, sourceUrl, siteName: meta.siteName, servings: desc.servings ?? null,
+      ingredients: desc.ingredients, steps: desc.steps, extractedVia: "video", extractedAt: new Date().toISOString(),
+    };
+    if (desc.ingredients.length) log(`Description lue : ${desc.ingredients.length} ingrédients, ${desc.steps.length} étapes`, "ok");
+    if (desc.ingredients.length >= 3 && desc.steps.length >= 3) { log("Terminé sans IA (description de la vidéo)", "ok"); return { recipe: base, warnings: [] }; }
+    let why = "";
+    if (!noAI()) {
+      log("Lecture par Gemini : écoute de la vidéo…", "run");
+      try {
+        const raw = await videoWithGemini(video, log);
+        const ai = raw ? aiToRecipe(raw, sourceUrl, meta) : null;
+        if (ai && (ai.steps.length || ai.ingredients.length)) {
+          // la description fait foi : si Gemini a oublié des ingrédients, on garde la liste écrite
+          const ingredients = ai.ingredients.length >= desc.ingredients.length * 0.8 ? ai.ingredients : desc.ingredients;
+          const recipe = { ...ai, title: meta.title, ingredients, steps: ai.steps.length ? ai.steps : desc.steps, servings: desc.servings ?? ai.servings, aiProvider: "gemini" };
+          log(`Recette extraite par Gemini : ${ingredients.length} ingrédients, ${recipe.steps.length} étapes`, "ok");
+          return { recipe, warnings: recipe.steps.length && ingredients.length ? [] : ["Recette incomplète : vérifiez avec la vidéo."] };
+        }
+        why = "Gemini n'a pas trouvé de recette dans cette vidéo.";
+      } catch (err) { why = err.message; }
+      log(why, "warn");
+    }
+    if (desc.ingredients.length || desc.steps.length) {
+      return { recipe: base, warnings: [why ? `Seule la description de la vidéo a été lue : ${why}`
+        : desc.steps.length ? "Recette lue dans la description de la vidéo : les ingrédients n'y sont pas écrits."
+        : "Les ingrédients viennent de la description. Les étapes sont dites dans la vidéo : avec une clé Gemini (Réglages), Let Us Cook les écrit pour vous."] };
+    }
+    throw new ExtractError("NO_RECIPE", why || "La description de cette vidéo ne contient pas la recette. Avec une clé Gemini (Réglages), Let Us Cook écoute la vidéo et écrit la recette.");
+  }
+  const safeImage = (u, id) => (/^https:\/\/i\d?\.ytimg\.com\//.test(u || "") ? u : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
+
   async function extractRecipe(input, onProgress = () => {}, opts = {}) {
     const r = await extractRecipeRaw(input, onProgress, opts);
     if (r && r.recipe && Array.isArray(r.recipe.steps)) r.recipe.steps = splitSteps(r.recipe.steps);
@@ -1714,6 +1866,7 @@
     };
     const url = parseTargetUrl(input);
     const warnings = [];
+    if (youtubeId(url)) return extractVideo(youtubeId(url), log);
 
     log(`Récupération de la page via le relais (${new URL(url).hostname})…`, "run");
     let page;
@@ -2483,7 +2636,7 @@
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },
     get NO_AI() { return noAI(); },
     callRelay: (path, body) => callWorker(path, body),
-    extractRecipe, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, recipeFromText, photosToRecipeAI, textToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
+    extractRecipe, youtubeId, readVideoDescription, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, recipeFromText, photosToRecipeAI, textToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
     parseIngredient, formatIngredient, formatQuantity, parseDuration, parseServings,
   };
 })();
