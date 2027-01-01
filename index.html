@@ -1267,14 +1267,19 @@
   /* Animation de lancement : la cloche se soulève, la vapeur s'échappe */
   #splash { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; align-content: center; gap: 6px; background: var(--bg); transition: opacity .35s ease; }
   #splash.out { opacity: 0; pointer-events: none; }
-  #splash svg { width: min(70vw, 320px); height: auto; overflow: visible; margin-top: 10vh; }
-  #splash .sp-lid { transform-box: fill-box; transform-origin: left bottom; animation: sp-lift .9s cubic-bezier(.3,1.4,.5,1) .15s forwards; }
-  #splash .sp-st { opacity: 0; animation: sp-steam 1.3s ease-out forwards; }
-  #splash .sp-logo { font: var(--head-w) clamp(56px, 20vw, 96px)/1 var(--head); margin-top: 22px; white-space: nowrap; color: var(--ink); opacity: 0; animation: sp-in .45s ease-out .85s forwards; }
+  /* La marmite de l'icône mijote, le couvercle saute, la vapeur monte. L'état de repos est l'image finale (animations réduites). */
+  #splash svg { width: min(58vw, 260px); height: auto; overflow: visible; }
+  #splash svg * { transform-box: fill-box; transform-origin: center; }
+  #splash .sp-pot { animation: sp-shake .75s linear both; }
+  #splash .sp-lid { animation: sp-lid 1.15s ease-in-out both; }
+  #splash .sp-st { stroke-dasharray: 1; animation: sp-steam .5s ease-out both; }
+  #splash .sp-logo { font: var(--head-w) clamp(56px, 20vw, 96px)/1 var(--head); margin: 20px 0 0; white-space: nowrap; color: var(--ink); animation: sp-in .4s ease-out .9s both; }
   #splash .sp-logo i { font-style: italic; color: var(--accent); font-size: 0.45em; vertical-align: 0.75em; margin-right: 6px; }
-  @keyframes sp-lift { 40% { transform: rotate(-4deg); } 100% { transform: translate(10px, -24px) rotate(16deg); } }
-  @keyframes sp-steam { 0% { opacity: 0; transform: translateY(10px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translateY(-34px); } }
-  @keyframes sp-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes sp-shake { 0%, 50%, 100% { transform: none; } 10%, 30% { transform: translateX(-2px); } 20%, 40% { transform: translateX(2px); } }
+  @keyframes sp-lid { 0%, 60%, 100% { transform: none; } 8%, 24%, 40% { transform: translateY(-4px) rotate(-4deg); } 16%, 32%, 48% { transform: translateY(-2px) rotate(4deg); } 74% { transform: translateY(-30px) rotate(10deg); } }
+  @keyframes sp-steam { from { opacity: 0; stroke-dashoffset: 1; } 20% { opacity: 1; } }
+  @keyframes sp-in { from { opacity: 0; transform: translateY(12px); } }
+  @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0.01s !important; } }
 </style>
 <script>
@@ -1302,11 +1307,11 @@ window.applyTheme = function (name) {
 </head>
 <body>
 <div id="splash" aria-hidden="true">
-  <svg viewBox="36 44 88 64"><g stroke="var(--accent)" stroke-width="2.4" fill="none" stroke-linecap="round">
-    <path class="sp-st" style="animation-delay:.45s" d="M68 70c-4-6 4-10 0-16"/><path class="sp-st" style="animation-delay:.6s" d="M80 66c-4-6 4-10 0-16"/><path class="sp-st" style="animation-delay:.75s" d="M92 70c-4-6 4-10 0-16"/>
-    <line x1="40" y1="104" x2="120" y2="104"/>
-    <g class="sp-lid"><path d="M46 100a34 30 0 0 1 68 0z" fill="var(--bg)"/><circle cx="80" cy="66" r="4"/></g>
-  </g></svg>
+  <svg viewBox="30 48 140 128"><g fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round">
+    <path class="sp-st" pathLength="1" style="animation-delay:.82s" d="M78 84c-7-8 7-14 0-24"/><path class="sp-st" pathLength="1" style="animation-delay:.9s" d="M100 78c-7-8 7-14 0-24"/><path class="sp-st" pathLength="1" style="animation-delay:.98s" d="M122 84c-7-8 7-14 0-24"/></g>
+    <g class="sp-pot" fill="var(--accent)"><path d="M52 120h96v36a18 18 0 0 1-18 18H70a18 18 0 0 1-18-18z"/><path d="M50 134H38M150 134h12" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"/></g>
+    <g class="sp-lid" fill="var(--ink)"><path d="M50 115c6-20 94-20 100 0z"/><circle cx="100" cy="97" r="6"/></g>
+  </svg>
   <p class="sp-logo"><i>Let us</i>COOK</p>
 </div>
 <script>
@@ -1429,14 +1434,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.90.0"></script>
-<script src="extracteur.js?v=2.90.0"></script>
+<script src="config.js?v=2.91.0"></script>
+<script src="extracteur.js?v=2.91.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.90.0";
+const APP_VERSION = "2.91.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
