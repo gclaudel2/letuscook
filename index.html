@@ -278,9 +278,6 @@
   .field-label { display: block; font-weight: 650; margin-bottom: 8px; }
   .book-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 10px; margin: 0 -2px; }
   /* Carnets : une seule ligne, qu'on fait défiler de gauche à droite (« + Carnet » au bout) */
-  .book-chips.book-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; scroll-padding: 0 16px; }
-  .book-chips.book-row::-webkit-scrollbar { display: none; }
-  .book-chips.book-row > .book-chip { flex: none; }
   .book-chips::-webkit-scrollbar { display: none; }
   .book-chip {
     flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
@@ -291,6 +288,50 @@
   .book-chip[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .book-chip[aria-selected="true"] small { color: inherit; opacity: .8; }
   .book-chip.add { border-style: dashed; color: var(--muted); }
+  /* Carnets : des couvertures de couleur qu'on fait glisser, les recettes du carnet au milieu sont dessous */
+  .books-head { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+  .books-head h2 { margin: 0; font: var(--head-w) 25px/1.1 var(--head); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .books-head h2 small { font: 500 15px/1 var(--sans, inherit); color: var(--muted); margin-left: 8px; white-space: nowrap; }
+  .books-head .btn { min-height: 44px; height: 44px; min-width: 44px; justify-content: center; padding: 0 13px; font-size: 15px; gap: 7px; width: auto; flex: none; margin: 0; }
+  .books-head .btn svg { width: 17px; height: 17px; }
+  @media (max-width: 480px) { .books-head .bh-w { display: none; } }
+  @media (max-width: 350px) { .books-head h2 { font-size: 21px; } .books-head .btn { padding: 0 10px; } }
+  .covers { --cw: min(74vw, 290px); display: flex; gap: 12px; margin: 0 calc(50% - 50vw); padding: 3px calc(50vw - var(--cw) / 2) 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .covers::-webkit-scrollbar { display: none; }
+  .cover { position: relative; flex: none; width: var(--cw); scroll-snap-align: center; border-radius: 6px 16px 16px 6px; background: var(--cov); color: #1b2521; opacity: .62; transition: opacity .2s ease; }
+  .cover.on { opacity: 1; }
+  .cover::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 12px; border-radius: 6px 0 0 6px; background: rgba(0,0,0,.16); pointer-events: none; } /* la reliure */
+  .cover-main { display: flex; flex-direction: column; width: 100%; min-height: 122px; padding: 14px 16px 13px 28px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; border-radius: inherit; }
+  .cover-name { font: var(--head-w) 24px/1.12 var(--head); padding-right: 34px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .cover-n { font-size: 15px; margin-top: 4px; font-weight: 500; }
+  .cover-who { display: flex; align-items: center; gap: 7px; margin-top: auto; padding-top: 10px; font-size: 14.5px; font-weight: 500; min-width: 0; }
+  .cover-who > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cover-who svg { width: 16px; height: 16px; flex: none; }
+  .avs { display: inline-flex; flex: none; padding-left: 6px; }
+  .av { display: inline-grid; place-items: center; width: 25px; height: 25px; margin-left: -6px; border-radius: 50%; background: #fbf7ec; color: #1b2521; border: 1.5px solid var(--cov); font-size: 13px; font-weight: 700; line-height: 1; }
+  .cover-new { align-self: flex-start; margin-top: 6px; padding: 3px 9px; border-radius: 99px; background: #1b2521; color: #fff; font-size: 13px; font-weight: 600; }
+  .cover-gear { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  .cover-gear svg { width: 20px; height: 20px; }
+  .cover-gear .sync-dot { top: 9px; right: 8px; width: 9px; height: 9px; }
+  .cover:not(.on) .cover-gear { display: none; }
+  .cov-dots { display: flex; justify-content: center; gap: 6px; margin: 6px 0 14px; }
+  .cov-dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--line); transition: width .2s ease; }
+  .cov-dots span.on { width: 20px; background: var(--cov); }
+  .book-dot { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 4px 9px 9px 4px; background: var(--cov); color: #1b2521; }
+  .book-dot svg { width: 17px; height: 17px; }
+  .book-opt > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .book-opt small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; font-weight: 400; }
+  .book-opt[aria-current="true"] { border-color: var(--accent); }
+  .books-all .dlg-sub { margin: 16px 0 8px; font-weight: 600; color: var(--accent); }
+  .cov-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px -4px 0; }
+  .cov-pick button { width: 44px; height: 44px; padding: 5px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; }
+  .cov-pick button::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--cov); }
+  .cov-pick button[aria-checked="true"] { border-color: var(--ink); }
+  .folder-chips.book-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .folder-chips .book-chip { flex: none; }
+  @media (min-width: 760px) { /* tablette, ordinateur : plusieurs couvertures à la fois, on touche celle qu'on veut */
+    .covers { --cw: 232px; margin: 0; padding-inline: 2px; scroll-snap-type: none; }
+  }
   .folder-chips { padding-top: 0; }
   .folder-chip { height: 34px; padding: 0 12px; font-size: 14px; background: transparent; }
   .folder-chip svg { width: 15px; height: 15px; }
@@ -347,10 +388,7 @@
   .card { position: relative; }
   .new-badge { position: absolute; top: 8px; left: 8px; z-index: 1; background: var(--danger, #e5534b); color: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .25); }
   .tabbar-count.new { background: var(--danger, #e5534b); color: #fff; }
-  .chip-gear { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; margin: -4px -8px -4px 2px; border-radius: 50%; cursor: pointer; }
-  .chip-gear svg { width: 17px; height: 17px; }
-  .chip-gear:active { background: color-mix(in srgb, currentColor 14%, transparent); }
-  .sync-dot { position: absolute; top: 2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--accent); }
+  .sync-dot { position: absolute; top: 2px; right: 1px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--cov, var(--accent)); }
   .sync-dot.ok { background: #3E8E4F; } .sync-dot.wait { background: #e69a28; } .sync-dot.err { background: var(--danger, #e5534b); }
   .members { list-style: none; margin: 6px 0 0; padding: 0; }
   .member { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -1391,14 +1429,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.89.0"></script>
-<script src="extracteur.js?v=2.89.0"></script>
+<script src="config.js?v=2.90.0"></script>
+<script src="extracteur.js?v=2.90.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.89.0";
+const APP_VERSION = "2.90.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -1554,6 +1592,7 @@ const ICONS = {
   search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   cutlery: "M4.5 3v6a3.5 3.5 0 0 0 7 0V3M8 3v6M8 12.5V21M18.5 21V3c-2.5 1.5-3.5 4.5-3.5 8 0 1.5 1 2.5 3.5 2.5",
+  lock: "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4",
   home: "M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
@@ -1753,6 +1792,57 @@ const Books = {
   setCurrent(id) { store.set("zbc.currentBook", id); },
   count(id) { return state.recipes.filter((r) => bookOf(r) === id).length; },
 };
+/* Couleur de chaque carnet (choisie dans ses options) : la même partout, sur cet appareil. Encre foncée lisible sur toutes. */
+const BOOK_COLORS = [["Moutarde", "#e8b84a"], ["Terre cuite", "#e9967a"], ["Bleu", "#8fb7d9"], ["Vert", "#90c69b"], ["Rose", "#dfa0bd"], ["Lilas", "#c4afe4"], ["Turquoise", "#7cc5bd"], ["Lin", "#d8c4a2"]];
+function bookColor(b) {
+  const saved = Books.get(b.id)?.color; // (b peut dater d'avant le choix de sa couleur)
+  if (BOOK_COLORS.some(([, c]) => c === saved)) return saved;
+  const used = Books.list().map((x) => x.color);
+  const color = (BOOK_COLORS.find(([, c]) => !used.includes(c)) || BOOK_COLORS[Books.list().findIndex((x) => x.id === b.id) % BOOK_COLORS.length] || BOOK_COLORS[0])[1];
+  Books.update(b.id, { color });
+  return color;
+}
+const bookOthers = (b) => (b.shared ? (b.members || []).filter((m) => m.id !== b.me).map((m) => m.name).filter(Boolean) : []);
+/** « Privé », « Avec Maman et Julie », « Partagé » (personne encore) */
+function bookWho(b) {
+  if (!b.shared) return "Privé";
+  const o = bookOthers(b);
+  return !o.length ? "Partagé" : `Avec ${o.length === 1 ? o[0] : o.length === 2 ? `${o[0]} et ${o[1]}` : `${o[0]}, ${o[1]} et ${o.length - 2} autre${o.length > 3 ? "s" : ""}`}`;
+}
+const recipesN = (n) => (n ? `${n} recette${n > 1 ? "s" : ""}` : "Aucune recette");
+const bookHasNew = (id) => state.recipes.filter((r) => r.unseen && bookOf(r) === id).length;
+/** Bouton « carnet » des listes (enregistrer dans, déplacer vers, tous les carnets) : couleur, nom, qui le voit. */
+function bookOption(b, onclick, { count = false } = {}) {
+  return h("button", { type: "button", class: "btn share-opt book-opt", onclick, "aria-current": count && b.id === Books.current() ? "true" : null },
+    h("span", { class: "book-dot", style: `--cov:${bookColor(b)}`, "aria-hidden": "true" }, icon(b.shared ? "users" : "lock")),
+    h("span", {}, b.name, h("small", {}, count ? `${bookWho(b)} · ${recipesN(Books.count(b.id))}` : bookWho(b))),
+    count && bookHasNew(b.id) ? h("span", { class: "new-dot", "aria-label": "nouvelles recettes" }) : null);
+}
+/** Tous les carnets d'un coup : pour aller droit au bon quand il y en a beaucoup. */
+function openAllBooks() {
+  const books = Books.list(), shared = books.filter((b) => b.shared), mine = books.filter((b) => !b.shared);
+  const close = () => dlg.close();
+  const group = (title, l) => l.length ? [shared.length ? h("p", { class: "dlg-sub" }, title) : null,
+    h("div", { class: "share-opts" }, l.map((b) => bookOption(b, () => { close(); selectBook(b.id); }, { count: true })))] : [];
+  const dlg = h("dialog", { class: "share-dlg books-all", "aria-labelledby": "ab-title" },
+    h("h2", { id: "ab-title", tabindex: "-1" }, "Tous les carnets"),
+    ...group("Partagés", shared), ...group("À moi", mine),
+    h("div", { class: "dlg-foot" }, h("button", { type: "button", class: "btn", onclick: close }, "Fermer"),
+      h("button", { type: "button", class: "btn primary", onclick: () => { close(); openNewBook(); } }, icon("plus"), "Nouveau carnet")));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $("#ab-title", dlg)?.focus?.();
+}
+/** Ouvre un carnet dans l'onglet Carnet (la recherche et la sélection en cours sont oubliées). */
+function selectBook(id) {
+  if (!Books.get(id)) return;
+  Books.setCurrent(id);
+  state.query = "";
+  if (state.carnetSel) { state.carnetSel = null; document.body.classList.remove("selecting"); document.body.style.removeProperty("--selbar-h"); document.querySelector(".sel-bar")?.remove(); }
+  renderHome();
+  if (Books.get(id).shared) Sync.book(id);
+}
 const myName = () => store.get("zbc.myName", "");
 function askMyName() {
   let name = myName();
@@ -2097,9 +2187,7 @@ function chooseBook(title, exclude) {
     let picked = null;
     const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "book-pick-title" },
       h("h2", { id: "book-pick-title", tabindex: "-1" }, title),
-      h("div", { class: "share-opts" }, books.map((b) => h("button", {
-        type: "button", class: "btn share-opt", onclick: () => { picked = b.id; dlg.close(); },
-      }, icon(b.shared ? "users" : "bookmark"), b.name))),
+      h("div", { class: "share-opts" }, books.map((b) => bookOption(b, () => { picked = b.id; dlg.close(); }))),
       h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: () => dlg.close() }, "Annuler"));
     dlg.addEventListener("close", () => { dlg.remove(); resolve(picked); });
     document.body.append(dlg);
@@ -2231,15 +2319,14 @@ function fmtMo(b) {
   return `${mo < 10 ? mo.toFixed(1).replace(".", ",").replace(/,0$/, "") : Math.round(mo)} Mo`;
 }
 
-/** Roue dentée dans la pastille du carnet ouvert : ouvre « Gérer » ; point vert (à jour), orange (en attente), rouge (erreur). */
+/** Roue dentée sur la couverture du carnet ouvert : ouvre « Gérer » ; point vert (à jour), orange (en attente), rouge (erreur). */
 function bookGear(b) {
   const pending = b.shared && Object.keys(Sync.dirty[b.id] || {}).length > 0;
   const st = !b.shared ? "" : b.error ? "err" : pending ? "wait" : "ok";
   const label = !b.shared ? "Options du carnet"
     : `Gérer le carnet (${st === "err" ? "problème de synchronisation" : st === "wait" ? "recettes en attente d'envoi" : agoText(b.lastSync)})`;
   const open = (e) => { e.stopPropagation(); e.preventDefault(); openManageBook(Books.get(b.id)); };
-  return h("span", { class: "chip-gear", role: "button", tabindex: "0", "aria-label": label, title: label,
-    onclick: open, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") open(e); } },
+  return h("button", { type: "button", class: "cover-gear", "aria-label": label, title: label, onclick: open },
     icon("gear"), st ? h("span", { class: `sync-dot ${st}`, "aria-hidden": "true" }) : null);
 }
 
@@ -2254,6 +2341,9 @@ function openManageBook(book) {
       try { const res = await call("retirer", { memberId: m.id }); Books.update(book.id, { members: res.members }); close(); }
       catch (err) { toast(err.message); e.currentTarget.disabled = false; }
     } }, "Retirer")));
+  const colors = h("div", { class: "cov-pick", role: "radiogroup", "aria-label": "Couleur du carnet" }, BOOK_COLORS.map(([name, c]) => h("button", {
+    type: "button", role: "radio", "aria-label": name, "aria-checked": String(c === bookColor(book)), style: `--cov:${c}`,
+    onclick: (e) => { Books.update(book.id, { color: c }); colors.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === e.currentTarget))); renderHome(); } })));
   const dlg = h("dialog", { class: "share-dlg", "aria-labelledby": "mb-title" },
     h("h2", { id: "mb-title", tabindex: "-1" }, book.name),
     book.shared ? h("p", { class: "dlg-note", style: "margin:2px 0 0" }, book.error ? "Synchronisation : problème (voir le message dans le carnet)"
@@ -2276,6 +2366,7 @@ function openManageBook(book) {
           if (!confirm("Créer un nouveau lien d'invitation ? L'ancien ne marchera plus (les membres actuels restent).")) return;
           try { const r = await call("lien", { reset: true }); Books.update(book.id, { invite: r.invite }); close(); openInvite(Books.get(book.id)); } catch (err) { toast(err.message); }
         } }, icon("copy"), "Nouveau lien d'invitation"))) : h("p", { class: "site-help" }, "Carnet privé : il reste sur cet appareil."),
+    h("div", { class: "group" }, h("span", { class: "field-label" }, "Couleur"), colors),
     h("div", { class: "share-opts", style: "margin-top:14px" },
       Books.list().length > 1 && Books.count(book.id) > 0 && h("button", { type: "button", class: "btn share-opt", onclick: async () => {
         close();
@@ -5718,7 +5809,7 @@ function chooseMoveTarget(n) {
       folders.length ? h("p", { class: "dlg-note" }, "Dans un dossier de ce carnet") : null,
       folders.length ? h("div", { class: "share-opts" }, ...folders.map((f) => opt(f, "folder", { folder: f })), opt("Sans dossier", "bookmark", { folder: "" })) : null,
       books.length ? h("p", { class: "dlg-note" }, "Dans un autre carnet") : null,
-      books.length ? h("div", { class: "share-opts" }, books.map((b) => opt(b.name, b.shared ? "users" : "bookmark", { book: b.id }))) : null,
+      books.length ? h("div", { class: "share-opts" }, books.map((b) => bookOption(b, () => { picked = { book: b.id }; dlg.close(); }))) : null,
       !folders.length && !books.length ? h("p", { class: "dlg-note" }, "Créez un dossier ou un autre carnet pour y déplacer des recettes.") : null,
       h("button", { type: "button", class: "btn", style: "width:100%;margin-top:10px", onclick: () => dlg.close() }, "Annuler"));
     dlg.addEventListener("close", () => { dlg.remove(); resolve(picked); });
@@ -5772,31 +5863,77 @@ function renderSelBar(visibleIds) {
 }
 
 function renderCarnet() {
-  const books = Books.list();
-  const cur = Books.current();
+  const books = Books.list(), cur = Books.current();
+  const one = books.length === 1;
+  const head = h("div", { class: "books-head" },
+    h("h2", {}, one ? books[0].name : "Mes carnets", one ? h("small", {}, recipesN(Books.count(cur))) : null),
+    books.length > 2 ? h("button", { type: "button", class: "btn", "aria-label": `Voir les ${books.length} carnets`, onclick: openAllBooks }, icon("list"), `Tous (${books.length})`) : null,
+    h("button", { type: "button", class: "btn", "aria-label": "Nouveau carnet ou rejoindre", onclick: openNewBook }, icon("plus"), h("span", { class: books.length > 2 ? "bh-w" : "" }, "Carnet")));
+  const body = h("div", { class: "book-body" });
+  const draw = () => body.replaceChildren(...bookBody(Books.current()).flat().filter(Boolean));
+  if (one && !books[0].shared) { draw(); return h("section", { "aria-label": "Mes recettes" }, head, body); }
+
+  const wide = matchMedia("(min-width: 760px)");
+  const cover = (b) => {
+    const others = bookOthers(b), fresh = bookHasNew(b.id);
+    return h("div", { class: "cover" + (b.id === cur ? " on" : ""), "data-id": b.id, style: `--cov:${bookColor(b)}` },
+      h("button", { type: "button", class: "cover-main", role: "tab", "aria-selected": String(b.id === cur), onclick: () => pick(b.id, true) },
+        h("span", { class: "cover-name" }, b.name),
+        h("span", { class: "cover-n" }, recipesN(Books.count(b.id))),
+        fresh ? h("span", { class: "cover-new" }, `${fresh} nouvelle${fresh > 1 ? "s" : ""}`) : null,
+        h("span", { class: "cover-who" },
+          others.length ? h("span", { class: "avs", "aria-hidden": "true" }, others.slice(0, 3).map((n) => h("span", { class: "av" }, [...n.trim()][0].toUpperCase()))) : icon(b.shared ? "users" : "lock"),
+          h("span", {}, bookWho(b)))),
+      bookGear(b));
+  };
+  const covers = h("div", { class: "covers", role: "tablist", "aria-label": "Carnets" }, books.map(cover));
+  const dots = h("div", { class: "cov-dots", "aria-hidden": "true" }, books.map((b) => h("span", { class: b.id === cur ? "on" : "", style: `--cov:${bookColor(b)}` })));
+  const at = (id) => [...covers.children].find((c) => c.dataset.id === id);
+  const left = (c) => wide.matches ? Math.max(0, c.offsetLeft - covers.offsetLeft - 60) : c.offsetLeft - covers.offsetLeft - (covers.clientWidth - c.offsetWidth) / 2;
+  /** Carnet choisi (touché, ou arrêté au milieu de l'écran) : seules les recettes changent, la rangée ne saute pas. */
+  const pick = (id, scroll) => {
+    if (scroll) covers.scrollTo({ left: left(at(id)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (id === Books.current()) return;
+    Books.setCurrent(id);
+    state.query = "";
+    if (state.carnetSel) { state.carnetSel = null; document.body.classList.remove("selecting"); document.body.style.removeProperty("--selbar-h"); document.querySelector(".sel-bar")?.remove(); }
+    [...covers.children].forEach((c, i) => {
+      const on = c.dataset.id === id;
+      c.classList.toggle("on", on); c.firstChild.setAttribute("aria-selected", String(on)); dots.children[i].className = on ? "on" : "";
+    });
+    draw();
+    if (Books.get(id)?.shared) Sync.book(id);
+  };
+  let t = 0, touched = false;
+  ["touchstart", "wheel", "pointerdown"].forEach((ev) => covers.addEventListener(ev, () => { touched = true; }, { passive: true }));
+  covers.addEventListener("scroll", () => { // doigt levé, rangée arrêtée : le carnet du milieu s'ouvre
+    clearTimeout(t);
+    if (!touched || wide.matches) return;
+    t = setTimeout(() => {
+      if (!covers.isConnected) return;
+      const mid = covers.scrollLeft + covers.clientWidth / 2;
+      const near = [...covers.children].reduce((a, c) => { const d = Math.abs(c.offsetLeft - covers.offsetLeft + c.offsetWidth / 2 - mid); return !a || d < a[0] ? [d, c] : a; }, null);
+      if (near && near[0] < 40) pick(near[1].dataset.id, false);
+    }, 130);
+  }, { passive: true });
+  requestAnimationFrame(() => { const c = at(cur); if (c) covers.scrollLeft = left(c); });
+  draw();
+  return h("section", { "aria-label": "Mes recettes" }, head, covers, dots, body);
+}
+
+/** Contenu d'un carnet : recherche, dossiers et recettes. */
+function bookBody(cur) {
   const book = Books.get(cur);
   const inBook = sortBook(state.recipes.filter((r) => bookOf(r) === cur));
   if (state.carnetSel && state.carnetSelBook !== cur) state.carnetSel = null; // autre carnet : sélection effacée
-  const chips = h("div", { class: "book-chips book-row", role: "tablist", "aria-label": "Carnets" },
-    books.map((b) => h("button", {
-      type: "button", class: "book-chip", role: "tab", "aria-selected": String(b.id === cur),
-      onclick: () => { Books.setCurrent(b.id); state.query = ""; renderHome(); if (b.shared) Sync.book(b.id); },
-    }, b.shared ? icon("users") : null, h("span", {}, b.name), h("small", {}, String(Books.count(b.id))),
-      state.recipes.some((r) => r.unseen && bookOf(r) === b.id) ? h("span", { class: "new-dot", "aria-label": "nouvelles recettes" }) : null,
-      b.id === cur && (books.length > 1 || b.shared) ? bookGear(b) : null)),
-    h("button", { type: "button", class: "book-chip add", "aria-label": "Nouveau carnet ou rejoindre", onclick: openNewBook }, icon("plus"), h("span", {}, "Carnet")));
-  requestAnimationFrame(() => {
-    const on = chips.querySelector('[aria-selected="true"]');
-    if (on && chips.scrollWidth > chips.clientWidth) chips.scrollLeft = Math.max(0, on.offsetLeft - chips.offsetLeft - 16);
-  });
-  const head = [chips, book.error ? h("div", { class: "notice error" }, book.error) : null];
+  const head = [book.error ? h("div", { class: "notice error" }, book.error) : null];
 
   if (!inBook.length) {
-    return h("section", { "aria-label": "Mes recettes" }, ...head, h("div", { class: "empty" },
+    return [...head, h("div", { class: "empty" },
       h("strong", {}, book.shared ? "Carnet partagé vide" : "Carnet vide"),
       book.shared
         ? "Enregistrez une recette dans ce carnet ou déplacez-en une : elle apparaîtra chez tous les membres."
-        : "Extrayez une recette puis touchez « Enregistrer » : elle restera disponible, même sans réseau."));
+        : "Extrayez une recette puis touchez « Enregistrer » : elle restera disponible, même sans réseau.")];
   }
   const folders = foldersOf(cur);
   let pick = store.get(folderSelKey(cur), "");
@@ -5876,12 +6013,12 @@ function renderCarnet() {
   };
   const refresh = () => { const l = apply(); cards.replaceChildren(...(l.length ? l.map(card) : [emptyMsg()])); drawOthers(); if (selecting()) renderSelBar(l.map((x) => x.id)); };
   const search = h("input", {
-    class: "input search", type: "search", placeholder: "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
+    class: "input search", type: "search", placeholder: Books.list().length > 1 ? "Chercher dans tous mes carnets" : "Chercher : titre, ingrédient…", value: state.query, "aria-label": "Chercher dans le carnet",
     oninput: (e) => { state.query = e.target.value; refresh(); },
   });
   if (selecting()) setTimeout(() => renderSelBar(list.map((x) => x.id)), 0); else document.querySelector(".sel-bar")?.remove();
-  return h("section", { "aria-label": "Mes recettes" }, ...head, folderRow, folderTools, search,
-    list.length ? cards : h("div", { class: "cards" }, emptyMsg()), (drawOthers(), otherBox));
+  return [...head, search, folderRow, folderTools,
+    list.length ? cards : h("div", { class: "cards" }, emptyMsg()), (drawOthers(), otherBox)];
 }
 
 /** Vignette : l'initiale s'affiche tant que la photo charge ; la photo la remplace dès qu'elle est prête. */
@@ -6800,11 +6937,11 @@ function openPairing(recipe) {
     const sides = p.sides && p.sides.length
       ? [h("h3", {}, "Pour accompagner"), h("ul", { class: "pair-sides" }, p.sides.map((x) => h("li", {}, x)))]
       : rules.isDessert ? [] : [h("h3", {}, "Pour accompagner"), h("p", { class: "hint", style: "margin-top:4px" }, "La recette prévoit déjà son accompagnement.")];
-    body.replaceChildren(
+    body.replaceChildren(...[
       h("h3", {}, "Le vin"), wineList,
       p.noAlcohol ? h("p", { class: "pair-soft" }, h("strong", {}, "Sans alcool : "), p.noAlcohol) : null,
       ...sides,
-      via ? h("p", { class: "pair-via" }, via) : null);
+      via ? h("p", { class: "pair-via" }, via) : null].filter(Boolean));
   };
   // l'IA choisie dans les réglages : celle du téléphone, ou Gemini
   const ai = pairingAI();
