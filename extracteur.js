@@ -49,16 +49,16 @@
   const ANALYSIS_KEY = "zbc.analysis";
   function analysisMode() {
     const modes = analysisModes();
-    // IA du téléphone détectée pour la première fois : elle devient le choix par défaut (on peut ensuite changer)
+    let m; try { m = localStorage.getItem(ANALYSIS_KEY); } catch { /* */ }
+    // « Tesseract » gardé d'une ancienne version alors que ce téléphone a une IA et pas de clé Gemini : on repart de l'ordre automatique, une fois
     if (modes.includes("apple")) {
       try {
-        if (!localStorage.getItem("zbc.analysis.localSeen")) { localStorage.setItem("zbc.analysis.localSeen", "1"); localStorage.removeItem(ANALYSIS_KEY); }
+        if (!localStorage.getItem("zbc.analysis.auto")) { localStorage.setItem("zbc.analysis.auto", "1"); if (m === "none" && !modes.includes("gemini")) { localStorage.removeItem(ANALYSIS_KEY); m = null; } }
       } catch { /* */ }
     }
-    let m; try { m = localStorage.getItem(ANALYSIS_KEY); } catch { /* */ }
-    if (m && modes.includes(m)) return m;
-    // Par défaut : l'IA du téléphone si elle existe, sinon Tesseract (lecture intégrée, sans IA). Gemini seulement si on le choisit.
-    return modes.includes("apple") ? "apple" : "none";
+    if (m && modes.includes(m)) return m; // choix fait dans les réglages
+    // Sinon, automatique : Gemini si une clé est là (personnelle ou partagée), puis l'IA du téléphone, puis Tesseract en secours
+    return modes.includes("gemini") ? "gemini" : modes.includes("apple") ? "apple" : "none";
   }
   function setAnalysisMode(m) { try { localStorage.setItem(ANALYSIS_KEY, m); } catch { /* */ } }
   /** Choix enregistré dans les réglages, même s'il n'est pas encore utilisable (Gemini sans clé). */
@@ -1075,12 +1075,119 @@
     return out;
   }
 
-  /** Lit le texte d'une ou plusieurs photos (dans l'ordre). → { text, lines: [{ text, h, photo }] } */
-  async function readPhotos(files, onProgress = () => {}) {
+  // ── Lecture du texte par le téléphone (apps) : Vision sur iPhone, ML Kit sur Android. Bien meilleure que Tesseract ;
+  //    elle prépare le texte pour l'IA du téléphone. Rien ne quitte l'appareil.
+  const canPhoneRead = () => !!(APP && APP.photoText && window.webkit?.messageHandlers?.letuscook);
+  const photoWaiting = new Map();
+  window.LUC_photoText = (id, res) => { const w = photoWaiting.get(id); if (w) { photoWaiting.delete(id); w(res); } };
+  /** Photo (JPEG base64) → lignes { text, x0, y0, x1, y1 } en points de l'image. */
+  function phoneReadLines(image) {
+    const id = Math.random().toString(36).slice(2);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { photoWaiting.delete(id); reject(new Error("délai dépassé")); }, 30000);
+      photoWaiting.set(id, (res) => {
+        clearTimeout(timer);
+        if (res && res.ok && Array.isArray(res.lines)) resolve(res.lines.map((l) => ({ ...l, text: normSpace(l.text) })).filter((l) => l.text && l.x1 > l.x0 && l.y1 > l.y0));
+        else reject(new Error((res && res.message) || "lecture impossible"));
+      });
+      window.webkit.messageHandlers.letuscook.postMessage({ type: "read-photo", id, image });
+    });
+  }
+  /** Lignes dispersées sur la page → ordre de lecture : titre, puis colonne par colonne. null = saut de paragraphe. */
+  function readingOrder(lines) {
+    const mid = (a) => { const v = [...a].sort((x, y) => x - y); return v[v.length >> 1] || 0; };
+    const H = mid(lines.map((l) => l.y1 - l.y0)) || 1;
+    const yc = (l) => (l.y0 + l.y1) / 2;
+    /** Bande blanche verticale qui sépare deux colonnes. */
+    const columns = (L) => {
+      if (L.length < 4) return null;
+      const s = [...L].sort((a, b) => a.x0 - b.x0);
+      let end = s[0].x1, best = null;
+      for (let i = 1; i < s.length; i++) {
+        const gap = s[i].x0 - end;
+        if (gap > H * 0.7 && i >= 2 && s.length - i >= 2 && (!best || gap > best.gap)) best = { gap, i };
+        end = Math.max(end, s[i].x1);
+      }
+      if (!best) return null;
+      const a = s.slice(0, best.i), b = s.slice(best.i);
+      // colonnes côte à côte, et non un tableau (« Farine …… 200 g ») dont les lignes se lisent d'un trait
+      const span = (g) => [Math.min(...g.map((l) => l.y0)), Math.max(...g.map((l) => l.y1))];
+      const [a0, a1] = span(a), [b0, b1] = span(b);
+      if (Math.min(a1, b1) - Math.max(a0, b0) < H) return null;
+      const small = a.length <= b.length ? a : b, other = small === a ? b : a;
+      const paired = small.filter((l) => other.some((o) => Math.abs(yc(o) - yc(l)) < H * 0.45)).length;
+      const short = Math.min(mid(a.map((l) => l.text.length)), mid(b.map((l) => l.text.length)));
+      if (paired >= small.length * 0.7 && short <= 11) return "table";
+      return [a, b];
+    };
+    /** Une seule colonne : de haut en bas, les morceaux d'une même ligne recollés. */
+    const rows = (L) => {
+      const out = [];
+      for (const l of [...L].sort((a, b) => yc(a) - yc(b))) {
+        const r = out[out.length - 1];
+        if (r && Math.abs(yc(r) - yc(l)) < Math.min(r.y1 - r.y0, l.y1 - l.y0) * 0.45) r.parts.push(l); else out.push({ y0: l.y0, y1: l.y1, parts: [l] });
+      }
+      const res = [];
+      out.forEach((r, i) => {
+        if (i && r.y0 - out[i - 1].y1 > H * 0.95) res.push(null);
+        res.push({ text: r.parts.sort((a, b) => a.x0 - b.x0).map((p) => p.text).join(" "), h: Math.max(...r.parts.map((p) => p.y1 - p.y0)) });
+      });
+      return res;
+    };
+    const order = (L) => {
+      if (L.length < 5) return rows(L);
+      const c = columns(L);
+      if (c === "table") return rows(L);
+      if (c) return [...order(c[0]), null, ...order(c[1])];
+      // un titre, une introduction ou un pied de page en pleine largeur cache les colonnes : on en retire le moins possible
+      const s = [...L].sort((a, b) => yc(a) - yc(b)), n = s.length;
+      for (let out = 1; out <= n - 4; out++) for (let top = out; top >= 0; top--) {
+        const m = s.slice(top, n - (out - top)), cut = columns(m);
+        if (cut === "table") return rows(L);
+        if (cut && m.length >= Math.max(4, n * 0.3)) return [...(top ? [...order(s.slice(0, top)), null] : []), ...order(cut[0]), null, ...order(cut[1]), ...(out - top ? [null, ...order(s.slice(n - (out - top)))] : [])];
+      }
+      return rows(L);
+    };
+    return lines.length ? order(lines) : [];
+  }
+  async function readPhotosByPhone(list, log) {
+    const texts = [], lines = [];
+    for (let i = 0; i < list.length; i++) {
+      log(list.length > 1 ? `Lecture de la photo ${i + 1}/${list.length}…` : "Lecture de la photo…", "run");
+      let found = await phoneReadLines(await photoToBase64(list[i], 2400, 0.9));
+      // photo prise de travers : lignes plus hautes que larges → un quart de tour dans chaque sens
+      const long = found.filter((l) => l.text.length > 6), chars = (L) => L.reduce((a, l) => a + l.text.length, 0);
+      if (long.length && long.filter((l) => l.y1 - l.y0 > (l.x1 - l.x0) * 1.5).length > long.length * 0.4) {
+        log("Photo tournée : redressement…", "run");
+        let turned = null;
+        for (const rot of [90, 270]) { const alt = await phoneReadLines(await photoToBase64(list[i], 2400, 0.9, rot)); if (!turned || chars(alt) > chars(turned)) turned = alt; }
+        if (turned && chars(turned) >= chars(found) * 0.8) found = turned;
+      }
+      const ordered = readingOrder(found);
+      texts.push(ordered.map((l) => (l ? l.text : "")).join("\n"));
+      ordered.forEach((l) => l && lines.push({ text: l.text, h: l.h, photo: i }));
+    }
+    return { text: texts.join("\n\n"), lines };
+  }
+
+  /** Lit le texte d'une ou plusieurs photos (dans l'ordre). → { text, lines: [{ text, h, photo }] }
+   *  `phone` : par la lecture du téléphone (pour son IA) ; Tesseract prend le relais si elle échoue ou ne lit presque rien. */
+  async function readPhotos(files, onProgress = () => {}, { phone = false } = {}) {
     const t0 = performance.now();
     const log = (message, status = "info") => { try { onProgress(message, status, Math.round(performance.now() - t0)); } catch { /* */ } };
     const list = [...files].filter((f) => f && /^image\//.test(f.type || "image/"));
     if (!list.length) throw new ExtractError("BAD_IMAGE", "Choisissez une photo.");
+    if (phone && canPhoneRead()) {
+      try {
+        const res = await readPhotosByPhone(list, log);
+        const n = normSpace(res.text).length;
+        if (n >= 40) { log(`Texte lu : ${n.toLocaleString("fr-FR")} caractères`, "ok"); return res; }
+        log("Presque rien lu par le téléphone : nouvel essai avec Tesseract", "warn");
+      } catch (err) {
+        if (err.code === "BAD_IMAGE") throw err;
+        log(`Lecture du téléphone indisponible (${err.message}) : Tesseract prend le relais`, "warn");
+      }
+    }
     log(window.Tesseract ? "Module de lecture prêt" : "Chargement du module de lecture (Tesseract)…", "run");
     const T = await loadTesseract();
     log("Préparation de la lecture en français…", "run");
@@ -1129,7 +1236,7 @@
   }
 
   /** Photo → JPEG ~1600 px en base64 (sans le préfixe data:), assez net pour l'IA et léger à envoyer. */
-  function photoToBase64(file, maxSide = 1600) {
+  function photoToBase64(file, maxSide = 1600, quality = 0.82, rot = 0) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
@@ -1137,9 +1244,13 @@
         URL.revokeObjectURL(url);
         const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
         const c = document.createElement("canvas");
-        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/jpeg", 0.82).split(",")[1]);
+        const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale), g = c.getContext("2d");
+        c.width = rot ? H : W; c.height = rot ? W : H;
+        if (rot === 90) { g.translate(H, 0); g.rotate(Math.PI / 2); } else if (rot === 270) { g.translate(0, W); g.rotate(-Math.PI / 2); }
+        g.drawImage(img, 0, 0, W, H);
+        const b64 = c.toDataURL("image/jpeg", quality).split(",")[1];
+        c.width = c.height = 0; // libère tout de suite la mémoire (iPhone)
+        resolve(b64);
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new ExtractError("BAD_IMAGE", "Cette image n'a pas pu être ouverte.")); };
       img.src = url;
@@ -2636,7 +2747,7 @@
     refreshAppleAI() { try { window.webkit?.messageHandlers?.letuscook?.postMessage({ type: "apple-ai-status" }); } catch { /* */ } },
     get NO_AI() { return noAI(); },
     callRelay: (path, body) => callWorker(path, body),
-    extractRecipe, youtubeId, readVideoDescription, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, recipeFromText, photosToRecipeAI, textToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
+    extractRecipe, youtubeId, readVideoDescription, extractFromHtml, parseTargetUrl, searchRecipes, readPhotos, readingOrder, recipeFromText, photosToRecipeAI, textToRecipeAI, analyzeUrl, previewImages, rememberImage, cachedImage, synthesize, refreshChefIndex, chefIndexStatus, chefIndexStale, setChefSourceEnabled, CHEF_CATALOGS, detectChefSource, addChefSource, removeChefSource, chefIndexItems, chefIndexCount, matchesQuery, queryWords, getSearchSites, saveSearchSites, resetSearchSites, rememberRemovedSite, normalizeHost, testSearchSite, DEFAULT_SEARCH_SITES,
     parseIngredient, formatIngredient, formatQuantity, parseDuration, parseServings,
   };
 })();

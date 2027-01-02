@@ -1434,14 +1434,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.91.0"></script>
-<script src="extracteur.js?v=2.91.0"></script>
+<script src="config.js?v=2.92.0"></script>
+<script src="extracteur.js?v=2.92.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.91.0";
+const APP_VERSION = "2.92.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -3410,7 +3410,7 @@ function renderExtractPanel() {
     state.lastError && h("div", { class: "notice error", role: "alert" }, state.lastError),
     retryMode && h("button", {
       class: "btn retry-photo", type: "button",
-      onclick: () => { if (state.lastPhotos) runPhotoExtraction(state.lastPhotos, retryMode); else { ZBC.setAnalysisMode(retryMode); runExtraction(state.lastUrl); } },
+      onclick: () => { if (state.lastPhotos) runPhotoExtraction(state.lastPhotos, retryMode); else runExtraction(state.lastUrl, retryMode); },
     }, icon(state.lastPhotos ? "camera" : "refresh"), `Réessayer avec ${retryMode === "gemini" ? "Gemini" : `l'${LOCAL_AI}`}`),
     state.lastError && state.lastPhotos && state.keptPhotos?.photos?.length && h("button", {
       class: "btn retry-photo", type: "button", onclick: keepPhotoOnly,
@@ -3691,7 +3691,7 @@ async function onExtract(event) {
   runExtraction($("#url").value);
 }
 
-async function runExtraction(raw) {
+async function runExtraction(raw, forceMode) {
   if (state.loading) return;
   state.lastUrl = raw;
   state.lastError = "";
@@ -3706,7 +3706,7 @@ async function runExtraction(raw) {
   const existing = findBySource(url);
   if (existing) { state.log = []; toast("Déjà dans votre carnet"); return go(`#/r/${encodeURIComponent(existing.id)}`); }
 
-  const mode = ZBC.analysisMode(), run = ++currentRun;
+  const mode = forceMode || ZBC.analysisMode(), run = ++currentRun;
   Object.assign(state, { loading: true, log: [], lastUrlMode: mode, lastPhotos: null, lastPhotoMode: null, ocrText: "" });
   renderHome();
   const ov = readingScreen(readKind(url), hostOf(url));
@@ -3728,7 +3728,7 @@ async function runExtraction(raw) {
     renderHome();
     const other = otherReading(mode);
     ov.fail(state.lastError, [["Réessayer", () => runExtraction(raw), true],
-      other && [`Réessayer avec ${readingName(other)}`, () => { ZBC.setAnalysisMode(other); runExtraction(raw); }],
+      other && [`Réessayer avec ${readingName(other)}`, () => runExtraction(raw, other)],
       ["Ouvrir la page d'origine", () => window.open(url, "_blank", "noopener")]]);
   }
 }
@@ -3810,7 +3810,7 @@ async function photosToRecipe(files, mode, log = () => {}) {
     const warnings = ["Lue par l'IA sur la photo : vérifiez les quantités avant de cuisiner."];
     return { recipe, warnings, text: "" };
   }
-  const { text, lines } = await ZBC.readPhotos(files, log);
+  const { text, lines } = await ZBC.readPhotos(files, log, { phone: mode === "apple" }); // l'IA du téléphone reçoit le texte lu par le téléphone, pas par Tesseract
   let recipe = null;
   if (mode === "apple" && normSpaceUI(text).length >= 40) { // l'IA du téléphone remet en forme le texte lu (et corrige les fautes de lecture)
     log(`Mise en forme par l'${LOCAL_AI} (5 à 30 s)…`, "run");
@@ -8190,7 +8190,7 @@ $("#btn-shared-off").addEventListener("click", () => {
   const sh = sharedAiOffer();
   if (!sh) return;
   try { localStorage.setItem(ZBC.SHARED_AI_OFF, sh.id); } catch { /* */ }
-  ZBC.setAnalysisMode(ZBC.analysisModes().includes("apple") ? "apple" : "none");
+  ZBC.setAnalysisMode(""); // plus de Gemini : retour à l'ordre automatique (IA du téléphone, sinon Tesseract)
   drawAiStatus(); renderAnalysisChoice();
 });
 $("#set-ai-key").addEventListener("input", () => renderAnalysisChoice()); // votre propre clé : l'accord réapparaît
