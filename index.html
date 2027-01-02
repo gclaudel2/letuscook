@@ -1434,14 +1434,14 @@ window.applyTheme = function (name) {
   </form>
 </dialog>
 
-<script src="config.js?v=2.92.0"></script>
-<script src="extracteur.js?v=2.92.0"></script>
+<script src="config.js?v=2.93.0"></script>
+<script src="extracteur.js?v=2.93.0"></script>
 <script>
 "use strict";
 
 /* ════════════ Version ════════════
  * À changer à chaque mise en ligne, en même temps que VERSION dans sw.js. */
-const APP_VERSION = "2.92.0";
+const APP_VERSION = "2.93.0";
 /* App Android (WebView) ou app iPhone : quelques libellés changent selon le téléphone */
 const ANDROID = !!(window.LUC_APP && window.LUC_APP.platform === "android");
 // Appli intégrée dans l'app iPhone (letuscook://app) ou Android (appassets) : fichiers dans l'app, pas de mise à jour par le site
@@ -2567,10 +2567,35 @@ function parseVoiceCommand(raw) {
  * c'est-à-dire qui apparaît et disparaît en moins d'une seconde. Le sens du passage choisit l'étape :
  * de gauche à droite (pour la personne face à l'écran) = suivante, de droite à gauche = précédente.
  * Un mouvement qui dure (quelqu'un qui s'affaire juste devant) est ignoré jusqu'au retour au calme.
+ * Ne comptent pas non plus : une main qui arrive et reste (elle vient toucher l'écran), une main qui repart par où elle est
+ * venue (sens incertain), et la main qu'on ramène juste après un geste (elle annulerait l'étape).
  * La caméra de face voit la scène inversée : la droite de la personne est à gauche de l'image.
  */
 function createWaveDetector() {
-  let burstStart = 0, cooldownUntil = 0, needCalm = false, hist = [];
+  let burstStart = 0, cooldownUntil = 0, needCalm = false, hist = [], lastWay = "", lastAt = -1e9;
+  /** La scène est-elle redevenue comme avant le passage ? (écart de luminosité d'ensemble neutralisé) Sinon, la main est encore là. */
+  const sceneBack = (from, gray) => {
+    const ref = [...hist].reverse().find((f) => f.gray && f.t <= from - 600) || hist.find((f) => f.gray);
+    if (!gray || !ref) return true;
+    const diff = Array.from(gray, (v, i) => v - ref.gray[i]), mid = Float32Array.from(diff).sort()[diff.length >> 1];
+    return diff.filter((d) => Math.abs(d - mid) > 34).length / diff.length < 0.12;
+  };
+  /** Côté de l'image par où la main entre et par où elle sort : le même = aller-retour, pas un passage. */
+  const sameSide = (from, gray) => {
+    const ref = [...hist].reverse().find((f) => f.gray && f.t <= from - 600);
+    if (!gray || !ref) return false;
+    const on = [0, 0], off = [0, 0]; let seen = false;
+    for (const f of hist) {
+      if (f.t < from - 600 || !f.gray) continue;
+      const n = [0, 0], w = 40, third = 13;
+      for (let i = 0; i < f.gray.length; i++) if (Math.abs(f.gray[i] - ref.gray[i]) > 40) { const x = i % w; if (x < third) n[0]++; else if (x >= w - third) n[1]++; }
+      const a = n[0] / (f.gray.length / 3), b = n[1] / (f.gray.length / 3);
+      if (!seen && Math.max(a, b) > 0.12) { on[0] = a; on[1] = b; seen = true; }
+      if (Math.max(a, b) > 0.12) { off[0] = a; off[1] = b; }
+    }
+    const side = (v) => (Math.abs(v[0] - v[1]) < 0.1 ? 0 : v[0] > v[1] ? 1 : 2);
+    return side(on) > 0 && side(on) === side(off);
+  };
   const SIDE = 0.18; // part d'un tiers de l'image qui doit bouger pour que ce côté compte
   /**
    * Sens du passage, dans l'image : -1 = vers la gauche de l'image, +1 = vers la droite, 0 = incertain.
@@ -2600,30 +2625,40 @@ function createWaveDetector() {
     return 0;
   };
   return {
-    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; hist = []; },
-    /** m = { share, cx, left, right } ; → "next", "prev" ou false. mirror : image de la caméra déjà inversée. */
-    feed(m, now, threshold, mirror = false) {
-      hist.push({ t: now, cx: m.cx, left: m.left || 0, right: m.right || 0 });
-      while (hist.length && now - hist[0].t > 2000) hist.shift();
+    reset() { burstStart = 0; cooldownUntil = 0; needCalm = false; hist = []; lastAt = -1e9; },
+    /** L'écran vient d'être touché : la main qui repart n'est pas un geste. */
+    touched(now) { burstStart = 0; cooldownUntil = Math.max(cooldownUntil, now + 1300); needCalm = true; },
+    /** m = { share, cx, left, right } ; → "next", "prev", "unsure" (aller-retour) ou false. mirror : image de la caméra déjà inversée. */
+    feed(m, now, threshold, mirror = false, gray = null) {
+      hist.push({ t: now, gray, cx: m.cx, left: m.left || 0, right: m.right || 0 });
+      while (hist.length && now - hist[0].t > 2600) hist.shift();
       const motion = m.share;
       if (needCalm) { if (motion < threshold * 0.4) needCalm = false; return false; }
       if (now < cooldownUntil) return false;
       if (motion >= threshold) {
         if (!burstStart) burstStart = now;
-        if (now - burstStart > 1200) { burstStart = 0; needCalm = true; } // mouvement qui dure : on attend le calme
+        if (now - burstStart > 1500) { burstStart = 0; needCalm = true; } // mouvement qui dure : on attend le calme
         return false;
       }
       if (burstStart && motion < threshold * 0.6) {
-        const dur = now - burstStart, start = burstStart;
+        const start = burstStart;
+        if (!sceneBack(start, gray)) { // la main est encore devant : on attend qu'elle sorte ; si elle reste, elle vient toucher l'écran
+          if (now - start > 1500) { burstStart = 0; needCalm = true; }
+          return false;
+        }
         burstStart = 0;
-        if (dur > 1000) return false;
+        if (now - start > 1500) return false;
+        if (sameSide(start, gray)) { cooldownUntil = now + 600; return "unsure"; }
         cooldownUntil = now + 1200;
         // on remonte un peu avant le début : la main entre dans l'image avant que le mouvement soit fort
         let d = direction(start - 300);
         if (mirror) d = -d;
         // caméra de face : la droite de la personne est à gauche de l'image.
         // Vers la droite de l'image = de droite à gauche pour la personne = étape précédente.
-        return d > 0 ? "prev" : "next";
+        const way = d > 0 ? "prev" : "next";
+        if (way !== lastWay && now - lastAt < 3000) return false; // la main revient à sa place après le geste
+        lastWay = way; lastAt = now;
+        return way;
       }
       return false;
     },
@@ -2883,7 +2918,8 @@ const HandsFree = {
     else if (cmd.type === "timer") this.ctx.timer?.();
     if (cmd.type !== "next" && cmd.type !== "prev" && cmd.type !== "goto") this.beep(880);
     this.flash();
-    if (source) this.setStatus(source);
+    const hint = /^(next|prev|goto)$/.test(cmd.type) && this.ctx.timerHint?.();
+    if (hint || source) this.setStatus(hint || source);
   },
   handleSpeech(alternatives) {
     for (const alt of alternatives) {
@@ -3031,6 +3067,10 @@ const HandsFree = {
     const level = () => GESTURE_LEVELS[store.get("zbc.gestureLevel", "normale")] || GESTURE_LEVELS.normale;
     this.prevGray = null;
     this.detector.reset();
+    if (!this.touchWatch) { // la main qui vient toucher l'écran (Lancer, flèches…) n'est pas un geste
+      this.touchWatch = () => { if (this.gestureOn) this.detector.touched(performance.now()); };
+      for (const t of ["pointerdown", "pointerup", "touchend"]) document.addEventListener(t, this.touchWatch, { capture: true, passive: true });
+    }
     this.timer = setInterval(() => {
       if (!this.gestureOn || video.readyState < 2 || document.hidden) return;
       // téléphone tenu en main (pas à plat) : on ne passe pas les étapes, le visage et la main bougent devant la caméra
@@ -3050,8 +3090,10 @@ const HandsFree = {
         const m = motionBetween(gray, this.prevGray, W);
         const meter = document.getElementById("motion-meter");
         if (meter) meter.style.transform = `scaleX(${Math.min(1, m.share / level())})`;
-        const way = this.detector.feed(m, performance.now(), level(), store.get("zbc.gestureFlip", false));
-        if (way) this.run({ type: way }, way === "prev" ? "👋 étape précédente" : "👋 étape suivante");
+        const way = this.detector.feed(m, performance.now(), level(), store.get("zbc.gestureFlip", false), gray);
+        if (way === "unsure") this.setStatus("👋 d'un bord à l'autre");
+        else if (way === "next" && this.ctx?.holdTimer?.()) { this.beep(1040); this.flash(); } // étape avec une durée : le premier geste lance son minuteur
+        else if (way) this.run({ type: way }, way === "prev" ? "👋 étape précédente" : "👋 étape suivante");
       }
       this.prevGray = gray;
     }, 70);
@@ -7652,6 +7694,7 @@ function renderRecipe(recipe, { saved }) {
     activeStep = i;
     if (scroll && i >= 0 && i !== before) HandsFree.beep(i < before ? 660 : 880); // petit bip à chaque changement d'étape
     cookStarted = i >= 0;
+    if (i < 0) timersSeen.clear();
     syncStartBtn();
     if (i >= 0 && Wake.supported && !Wake.wanted && !Wake.userOff) Wake.enable(true); // on cuisine : l'écran reste allumé
     stepButtons.forEach((b, j) => {
@@ -7676,6 +7719,26 @@ function renderRecipe(recipe, { saved }) {
     let text = "", pos = 0;
     for (const m of stepMarks[i] || []) { text += `${st.text.slice(pos, m.end)} (${stepQtyLabel(recipe.ingredients[m.idx], factor())})`; pos = m.end; }
     return `Étape ${i + 1}. ${text}${st.text.slice(pos)}`;
+  };
+  /* Étapes avec une durée, en mains libres : première durée de l'étape pas encore lancée */
+  const timersSeen = new Set(); // étapes dont le minuteur a déjà été lancé par un geste
+  const stepTimer = (i) => {
+    const st = recipe.steps[i];
+    for (const d of st ? findDurations(st.text) : []) {
+      const chip = `${recipe.id}|${i}|${d.ms}`;
+      if (!Timers.list.some((t) => t.chip === chip)) return { ...d, chip };
+    }
+    return null;
+  };
+  const launchStepTimer = (i, d) => {
+    timersSeen.add(i);
+    Timers.start({ ms: d.ms, name: timerName(recipe.steps[i].text, d.index) || `Étape ${i + 1}`, step: i, recipeId: recipe.id, recipeTitle: recipe.title, chip: d.chip });
+  };
+  /** Minuteur à proposer avant de quitter l'étape : aucun de l'étape n'a encore été lancé. */
+  const pendingTimer = (i) => {
+    if (i < 0 || timersSeen.has(i) || Timers.list.some((t) => t.recipeId === recipe.id && t.step === i)) return null;
+    const d = stepTimer(i);
+    return d && d.ms <= 4 * 3600_000 ? d : null;
   };
   const goStep = (i) => {
     if (!recipe.steps.length) return;
@@ -7833,11 +7896,22 @@ function renderRecipe(recipe, { saved }) {
     ingredientsText: () => `Ingrédients. ${ingItems.map((li) => li.querySelector(".txt").textContent).join(". ")}.`,
     nextText: () => (activeStep + 1 < recipe.steps.length ? stepSpeech(Math.max(0, activeStep + 1)) : ""),
     timer: () => {
-      const i = Math.max(0, activeStep);
-      const st = recipe.steps[i];
-      const d = st && findDurations(st.text)[0];
-      if (!d) { toast(`Pas de durée dans l'étape ${i + 1}.`); return; }
-      Timers.start({ ms: d.ms, name: timerName(st.text, d.index) || `Étape ${i + 1}`, step: i, recipeId: recipe.id, recipeTitle: recipe.title });
+      const i = Math.max(0, activeStep), d = stepTimer(i);
+      if (d) return launchStepTimer(i, d);
+      toast(recipe.steps[i] && findDurations(recipe.steps[i].text).length ? "Le minuteur de cette étape est déjà lancé." : `Pas de durée dans l'étape ${i + 1}.`);
+    },
+    /** Geste « suivante » sur une étape dont le minuteur n'est pas lancé : on le lance et on reste sur l'étape. */
+    holdTimer: () => {
+      const d = pendingTimer(activeStep);
+      if (!d) return false;
+      launchStepTimer(activeStep, d);
+      HandsFree.setStatus(`⏱ ${d.label} lancé`);
+      return true;
+    },
+    timerHint: () => {
+      const d = pendingTimer(activeStep);
+      if (!d) return "";
+      return HandsFree.gestureOn ? `👋 → ⏱ ${d.label}` : HandsFree.voiceOn ? "Dites « minuteur »" : "";
     },
     refreshBar,
   });
